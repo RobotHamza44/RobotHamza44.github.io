@@ -1,33 +1,50 @@
 import { titleCell } from './blocks.js';
 import { RobotHamza, load, RED as PAINT } from './robot.js';
 import { SIGNALS } from './signals.js';
-import { POSES, SHOW, HAUL } from './poses.js';
+import { POSES, SHOW, SEAT, HAUL } from './poses.js';
 const $ = id => document.getElementById(id), all = (q, e = document) => [...e.querySelectorAll(q)], root = document.documentElement;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => t * t * (3 - 2 * t);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, phone = matchMedia('(max-width: 760px), (max-width: 1000px) and (orientation: portrait)');       // the same rule as in style.css
 
-// ---------- The name: plain letters. A shot turns them into blocks for a moment ----------
-const HOLD = 1500, STEP = 40, name = $('name');
+// ---------- Hamza's name and the project titles ----------
+// These can't be broken. The first shot turns one into blocks for the rest of the visit. Every shot after that plays a little animation: a hop, a flip, or a shake like a plucked string
+const name = $('name'), changed = new Set(), FX = { turn: 240, hop: 430, flip: 440, pluck: 1000 };       // changed: the titles that are blocks by now. A project's name in the list and on its page are one title
+const wave = (q, h) => q <= 0 || q >= 1 ? 0 : Math.round(Math.sin(q * Math.PI) * h) / 20;       // up and down again, in steps of one block pixel
+let longest = 18;       // letters on one line in the list, 18 at most. Titles up to that long get blocks of one size
 function blockTitle(h) {
-  const TEXT = h.textContent, COLOUR = [...TEXT].map((c, i) => c === ' ' ? null : i < TEXT.indexOf(' ') ? 2 : 0); h.innerHTML = `<span class="sr">${TEXT}</span><span aria-hidden="true">${[...TEXT].map(c => `<i>${c}</i>`).join('')}</span><canvas aria-hidden="true"></canvas>`;
-  const letters = all('i', h), nc = h.querySelector('canvas'), ng = nc.getContext('2d'); let zap = null;
+  const link = h.closest('.cover'), row = h.closest('.goes'), here = h.closest('main'), id = link ? link.hash : '#' + (h.closest('.project') || h).id, TEXT = h.textContent, first = TEXT.includes(' ') ? TEXT.indexOf(' ') : TEXT.length;
+  h.innerHTML = `${link ? '' : `<span class="sr">${TEXT}</span>`}<span aria-hidden="true">${[...TEXT].map(c => `<i>${c}</i>`).join('')}</span>`; link?.setAttribute('aria-label', TEXT);
+  const letters = all('i', h); let cv = null, g = null, u = 0, lineH = 0, at = [], fx = [], shots = 0, drawn = '';       // u: the side of a block in device pixels. at: each letter's line, and its place on that line
   return {
-    hit(x) {
-      const b = h.getBoundingClientRect(), d = dpr / Q, u = Math.floor(Math.min(h.parentElement.clientWidth * d / TEXT.length, b.height * d * 1.02)), at = clamp((x - b.left) / b.width, 0, 1) * (TEXT.length - 1);
-      nc.width = u * TEXT.length; nc.height = u * 2; nc.style.cssText = `width:${nc.width / d}px;height:${nc.height / d}px;margin-top:${-Math.round(u * 1.5) / d}px`; zap = { t: performance.now(), at, u, on: letters.map(l => l.classList.contains('off')) };
+    get end() { return u && changed.has(id) ? h.getBoundingClientRect().left + (cv.width - 2 * u) * Q / dpr : 0; },       // where its blocks stop, on the right
+    lines() { let r = -1, c = 0, y = -1e9; at = letters.map((l, i) => { if (TEXT[i] !== ' ' && l.offsetTop > y + 4) { r++; c = 0; y = l.offsetTop; } return [r, c++]; }); return Math.max(...at.map(([, n], i) => TEXT[i] === ' ' ? 0 : n + 1)); },
+    fit() {
+      const b = h.getBoundingClientRect(), d = dpr / Q; if (!b.width || !changed.has(id)) return; if (!cv) { cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true'); h.append(cv); g = cv.getContext('2d'); }
+      const most = this.lines(), n = at.at(-1)[0] + 1, left = link ? 0 : parseFloat(getComputedStyle(h).fontSize) * .05; lineH = b.height / n; u = Math.floor(Math.min((link || h.parentElement).clientWidth * d / (link ? Math.max(longest, most) : most), lineH * d * 1.02));
+      cv.width = (most + 2) * u; cv.height = Math.ceil((n - 1) * lineH * d) + 3 * u; const top = b.top + scrollY; cv.style.cssText = `width:${cv.width / d}px;height:${cv.height / d}px;left:${(Math.round((b.left + left) * d) - u) / d - b.left}px;top:${Math.round((top + lineH / 2) * d - 1.5 * u) / d - top}px`; drawn = '';
     },
-    stop() { zap = null; ng.clearRect(0, 0, nc.width, nc.height); for (const l of letters) l.classList.remove('off'); },
+    hit(x, y, step = 40) {
+      const isNew = !changed.has(id), b = h.getBoundingClientRect(), now = performance.now(); if (isNew) { changed.add(id); this.fit(); reach(); } const r = clamp(Math.floor((y - b.top) / lineH), 0, at.at(-1)[0]), n = at.filter(a => a[0] === r).length, c = clamp(isNew ? (x - b.left) / b.width * (n - 1) : (x - b.left) * dpr / Q / u - .5, 0, n - 1);
+      const k = isNew ? 'turn' : still ? 'flip' : Object.keys(FX)[1 + shots++ % 3], f = { k, r, c, n, t: now, step: k === 'turn' ? step : k === 'pluck' ? 0 : 24 }; f.end = now + FX[k] + (k === 'pluck' ? 0 : f.step * (Math.max(c, n - c) + 3)); if (still) { f.step = 0; f.end = now + (isNew ? 0 : 200); } fx = [...fx.slice(-4), f];
+    },
     draw(now) {
-      if (!zap) return; const { u, at, on } = zap, t = now - zap.t; let busy = false; ng.clearRect(0, 0, nc.width, nc.height);
+      if (!u || here.hidden || !changed.has(id)) return; fx = fx.filter(f => now < f.end); const lit = !!row?.classList.contains('on'), key = fx.length ? '' : 'still' + lit; if (key && key === drawn) return; drawn = key; g.clearRect(0, 0, cv.width, cv.height);
+      const now1 = at.map(([r, c]) => {       // where each block is this moment: how far up, how much of it faces us, and whether we see its back
+        const o = { on: true, up: 0, side: 1, back: false, busy: false }; for (const f of fx) {
+          const a = now - f.t - (Math.abs(c - f.c) + 2 * Math.abs(r - f.r)) * f.step; if (a < 0) { if (f.k === 'turn') o.on = false; continue; } if (a >= FX[f.k]) continue; o.busy = true;
+          if (still) o.back = true; else if (f.k === 'turn') o.up += wave(a / 240, 9); else if (f.k === 'hop') o.up += wave(a / 270, 13) + wave((a - 270) / 160, 3); else if (f.k === 'flip') { const s = Math.cos(ease(a / 440) * 2 * Math.PI); o.side *= Math.abs(s); if (s < 0) o.back = !o.back; }
+          else if (r === f.r) o.up += Math.round(9 * (c < f.c ? (c + 1) / (f.c + 1) : (f.n - c) / (f.n - f.c)) * Math.cos(a / 150 * 2 * Math.PI) * Math.exp(-a / 280)) / 20;
+        } return o;
+      }), colour = i => TEXT[i] === ' ' || TEXT[i] === undefined ? null : (link ? lit : i < first) !== now1[i].back ? 2 : 0;
       letters.forEach((l, i) => {
-        if (COLOUR[i] === null || l.classList.contains('fly')) return; const a = t - Math.abs(i - at) * STEP, block = (a >= 0 || on[i]) && a < HOLD; if (a < HOLD) busy = true; l.classList.toggle('off', block); if (!block) return;
-        const q = clamp(a / 240, 0, 1), hop = Math.round(Math.sin(q * Math.PI) * 9) / 20; titleCell(ng, i, 1 - hop, u, COLOUR[i], TEXT[i].toUpperCase(), (dx, dy) => !dy && hop === 0 && COLOUR[i + dx] === COLOUR[i] && t - Math.abs(i + dx - at) * STEP > 240 && t - Math.abs(i + dx - at) * STEP < HOLD);
+        const c = colour(i), o = now1[i], on = o.on || still; if (c === null) return; if (l.classList.contains('off') !== on) l.classList.toggle('off', on); if (!on) return;
+        const X = at[i][1] + 1, Y = Math.round(u + at[i][0] * lineH * dpr / Q) / u - clamp(o.up, -.9, .95), same = (dx, dy) => !dy && !o.busy && colour(i + dx) === c && at[i + dx][0] === at[i][0] && now1[i + dx].on && !now1[i + dx].busy; if (o.side > .99) return titleCell(g, X, Y, u, c, TEXT[i].toUpperCase(), same);
+        g.save(); g.translate((X + .5) * u, 0); g.scale(Math.max(.08, o.side), 1); titleCell(g, -.5, Y, u, c, TEXT[i].toUpperCase(), same); g.restore();
       });
-      if (!busy) { zap = null; ng.clearRect(0, 0, nc.width, nc.height); }
     },
   };
 }
-const titles = new Map(all('h1').map(h => [h, blockTitle(h)]));
+const titles = new Map(all('h1, .goes b').map(h => [h, blockTitle(h)]));
 
 // ---------- Where he stands ----------
 const stage = $('stage'), rc = $('robot'), r2 = rc.getContext('2d'), front = $('front'), f2 = front.getContext('2d'), say = $('say');
@@ -47,40 +64,58 @@ function fit() {
   const near = Math.abs(spot - middleX) < 3 && spot; home = Math.round(W / S - 67); middleX = phone.matches ? home - 27 : Math.min(home - 27, Math.round(W / S / 2)); if (hop.t >= 1) spot = near ? middleX : home;
   S2 = Math.ceil(BAR * dpr / 138); sink = Math.round(180 - BAR * dpr / S2);
   set('--px', Math.max(1, Math.round(S / Q)) / d); saidAt = '';
-  const range = document.createRange(); wordsEnd = Math.max(...all("#top p, #top .links > *, .goes b, .goes > span").map(e => { range.selectNodeContents(e); return range.getBoundingClientRect().right; }));
+  if (!page) longest = Math.min(18, Math.max(...all('.goes b').map(b => titles.get(b).lines()))); for (const t of titles.values()) t.fit(); reach();
+}
+function reach() {       // how far to the right the words go, so his speech bubble never covers them
+  const range = document.createRange(); wordsEnd = Math.max(...all('#top p, #top .links > *, .goes b > span, .goes > span').map(e => { range.selectNodeContents(e); return range.getBoundingClientRect().right; }), ...[...titles.values()].map(t => t.end)); saidAt = '';
 }
 let chat = false, line = '', typed = 0; let saidAt = '', wordsEnd = 0;
-const wide = () => (saidNow ? bot.want <= 27 : zone === 'top') && !picOn && !phone.matches && !document.querySelector('details.row[open]');       // while nothing is open, his motto may use the empty space beside the text
+const wide = () => (saidNow ? bot.want <= 27 : zone === 'top') && !picOn && !phone.matches;       // at the top of the page he may use the empty space beside the text
 function placeSay() {       // it fills the space left of his head, wherever his head is in this posture
-  const w = wide(), [ox, oy] = bot.po?.say || [0, 0], key = [spot, w, ox, oy, phone.matches && $('words').textContent].join(); if (saidAt === key) return; saidAt = key;
+  const w = wide(), [ox, oy] = bot.po?.say || [0, 0], key = [spot, w, ox, oy, phone.matches && $('words').textContent, $('ask').hidden].join(); if (saidAt === key) return; saidAt = key;
   const headLeft = (spot - 34 - ox) * S / dpr, low = (FLOOR + 144 + oy) * S / dpr, room = w ? stageBox.left + headLeft - wordsEnd - 28 : 0, set = (k, v) => stage.style.setProperty(k, `${Math.floor(v)}px`);
-  set('--sr', W / dpr - headLeft); set('--sw', phone.matches ? headLeft - 8 : Math.max(headLeft - 4, Math.min(220, headLeft + 22), room)); set('--sb', phone.matches ? Math.min(low, H / dpr - say.offsetHeight - 46) : low); set('--sv', Math.min(320, H / dpr - low - 16 - 30));
+  set('--sr', W / dpr - headLeft); set('--sw', phone.matches ? headLeft - 8 : Math.max(headLeft - 4, Math.min(220, headLeft + 22), room)); set('--sb', phone.matches ? Math.min(low, H / dpr - say.offsetHeight - 10) : low); set('--sv', Math.min(320, H / dpr - low - 16 - 30));
 }
 const toStage = (x, y) => [((x - stageBox.left) * dpr - V.x) / V.S, (V.y - (y - stageBox.top) * dpr) / V.S];
 const place = () => { V = mini ? { S: S2, x: Math.round(W - 70 * S2), y: H + sink * S2 + Math.round(rise * 150) * S2 } : { S, x: spot * S, y: H - FLOOR * S - Math.round(hop.y + fall) * S }; };
 
 // ---------- What he is looking at ----------
 let rows = all('#home [data-sig]'), page = null; const top = $('top'), hi = $('hi');       // page: the project that is open, or null on the front page
-let mouse = null, active = null, zone = 'top', free = 0, freeAt = null, holding = 0, down = false, picOn = null, pin = null;
+let mouse = null, movedAt = 0, active = null, zone = '', atTop = false, free = 0, freeAt = null, holding = 0, down = false, picOn = null, pin = null;
 const middle = e => { const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }, point = r => { const b = r.querySelector('h1, h2, b').getBoundingClientRect(); return [b.left + b.width * .8, b.top + b.height / 2]; };
 let over = 0; const onSay = ([x, y]) => { const b = say.getBoundingClientRect(); return !say.hidden && x > b.left - 24 && x < b.right + 24 && y > b.top - 24 && y < b.bottom + 24; };       // over: when the mouse was last on a row
 function choose() {
   if (ride) return look(ride.r, 'list');
   const max = root.scrollHeight - innerHeight, p = max > 0 ? clamp(scrollY / max, 0, 1) : 0, head = phone.matches ? BAR : 0, line = head + (innerHeight - head) * (.2 + .62 * p), now = performance.now(), going = now - heading < 160; let r = null, z = 'list';
-  if (mouse && (phone.matches ? mouse[1] > stageBox.bottom : mouse[0] < stageBox.left)) {
+  atTop = !page && top.getBoundingClientRect().bottom > line;
+  if (mouse && !(wide() && onSay(mouse)) && (phone.matches ? mouse[1] > stageBox.bottom : mouse[0] < stageBox.left)) {
     r = rows.find(e => { const b = e.getBoundingClientRect(); return mouse[1] >= b.top && mouse[1] < b.bottom; }) || null; if (active && r !== active && going) r = active;
     if (r) over = now; else if (active && now - over < 400) r = active; pin = r && { r, y: scrollY };
   } else if (mouse && pin && !pin.stay && !going && now - over > 700 && !onSay(mouse)) pin = null;       // he goes back to following the mouse
   if (pin && now - (pin.t || 0) < 700) pin.y = scrollY; if (pin && (Math.abs(scrollY - pin.y) > 90 || (r && r !== pin.r))) pin = null; if (!r && pin) r = pin.r;
-  if (!r && page) r = rows.find(e => e.getBoundingClientRect().bottom > line) || rows.at(-1); if (!r) { if (top.getBoundingClientRect().bottom > line) z = 'top'; else if (hi.getBoundingClientRect().top < line) z = 'end'; else r = rows.find(e => e.getBoundingClientRect().bottom > line) || null; }
+  if (!r && page) r = rows.find(e => e.getBoundingClientRect().bottom > line) || rows.at(-1); if (!r) { if (atTop) z = 'top'; else if (hi.getBoundingClientRect().top < line) z = 'end'; else r = rows.find(e => e.getBoundingClientRect().bottom > line) || null; }
   look(r, r ? 'list' : z);
 }
 function look(r, z) {
-  zone = z; if (r === active) return; active?.classList.remove('on'); active = r; r?.classList.add('on'); if (!chat) bot.show(r && SIGNALS[r.dataset.sig]); saidNow = ''; next = r; settle = performance.now() + (picOn || words ? 90 : 0);
+  const same = z === zone; zone = z; if (r === active && (r || same)) return; active?.classList.remove('on'); active = r; r?.classList.add('on'); if (!chat) bot.show(r && SIGNALS[r.dataset.sig]); saidNow = ''; next = r; settle = performance.now() + (picOn || words ? 90 : 0);
 }
 // his speech bubble: the project's picture, a few words, or nothing
-const MOTTO = $('words').textContent; let words = MOTTO, next = null, settle = 0;       // next: what he is about to talk about, once the mouse has settled
-function speak(r) { words = r ? r.dataset.says || '' : MOTTO; if (page && r?.querySelector('.wave')) words = ''; picture(r?.querySelector('.pic') || null); if (words) $('words').textContent = words; if (r && !picOn && words) pop(); }
+const MOTTO = 'Be yourself or die dreaming.'; let words = '', next = null, settle = 0;       // next: what he is about to talk about, once the mouse has settled
+function speak(r) {
+  words = r ? r.dataset.says || '' : zone === 'top' ? LINES[nth] : MOTTO; if (page && r?.querySelector('.wave')) words = ''; picture(r?.querySelector('.pic') || null); if (!words) return;
+  if (r || zone !== 'top') $('words').textContent = words; else introduce(0, true); if (!picOn) pop();
+}
+// Sitting on his amp at the top of the page, he says who he is, then what he's made of, then what to do about it. Once per visit: after that only the last line stays
+const LINES = ['I’m RobotHamza. Hamza can’t be everywhere at once, so I’m here to cover.', 'Each part of me is a piece of one of his projects.', 'Click a piece to find out more.'], PAUSE = [3.4, 2.7], ORDER = ['eye', 'screen', 'chip', 'motor', 'board', 'guitar', 'knee', 'boots'];
+let nth = 0, told = 0, showing = '', knows = false;       // nth: the line he's on. told: seconds on that line. showing: the part he's pointing out. knows: someone has clicked a part
+function introduce(dt, again = false) {
+  const on = zone === 'top' && !active && !chat && !picOn && !saidNow && !settle && !say.hidden; if (!on && !again) { showing = ''; return; } told += dt; if (nth < 2 && told > LINES[nth].length / 48 + PAUSE[nth]) { nth++; told = 0; again = true; pop(); }
+  const text = LINES[nth], n = still ? text.length : Math.min(text.length, Math.floor(told * 48)), was = $('words').dataset.n; if (again || was !== `${nth},${n}`) { spell($('words'), text, n); $('words').dataset.n = `${nth},${n}`; words = text; if (!still) bot.show(n < text.length ? SIGNALS.voice : null); }
+  showing = nth === 1 ? ORDER[Math.floor((told - .45) / .38)] || '' : nth === 2 && !knows && told > 1.2 && (told - 1.2) % 2.6 < 1.3 ? ORDER[Math.floor((told - 1.2) / 2.6) % ORDER.length] : '';       // his parts light up one by one, and later now and then, until someone clicks one
+}
+const offerAsk = () => { const no = !(zone === 'top' && !active && nth === 2 && !picOn && !saidNow && !chat); if ($('ask').hidden !== no) $('ask').hidden = no; };       // "Or ask me something", under his last line
+const spell = (p, text, n) => { if (n >= text.length) { p.textContent = text; return; } const rest = document.createElement('span'); rest.textContent = text.slice(n); p.replaceChildren(text.slice(0, n), rest); };       // the letters he hasn't said yet are there already, unseen, so the bubble keeps its size
+$('words').addEventListener('click', () => { if (zone === 'top' && !active && !saidNow && nth < 2) { const t = LINES[nth].length / 48; told = told < t && !still ? t : t + PAUSE[nth]; } });       // a click on the bubble hurries him along
 const pop = () => { say.style.animation = 'none'; void say.offsetWidth; say.style.animation = ''; };
 function picture(a) {
   if (phone.matches) a = null;       // no room beside him on a phone: the photos sit inside the open project
@@ -102,8 +137,8 @@ const TALKS = { 'lightning-v': ['snake', 'alone', 'faster'], 'game-boy': ['crack
 let posed = null, posedAt = 0, again = false;
 function posture() {
   const now = performance.now(); if (active !== posed) { posed = active; posedAt = now; again = true; }
-  bot.calm = !!page; bot.room = spot; bot.focus = MADE[hovering] ? hovering : chat ? part : '';
-  if (ride && !ride.there) return bot.pose(HAUL); if (chat) return bot.pose(SHOW[part]); if (mini || intro < 9 || !active) return bot.pose(null);
+  const sits = atTop && !mini && !ride && (chat || !active); bot.calm = !!page; bot.room = spot; bot.focus = MADE[hovering] ? hovering : chat ? part : showing; bot.rest = sits && (chat || (!hovering && !down && free <= 0 && (!mouse || now - movedAt > 2500))); bot.top = sits && free <= 0 && !down ? 20 : 118;       // while he talks, the guitar stays below his speech bubble
+  if (ride && !ride.there) return bot.pose(HAUL); if (chat || sits) return bot.pose((sits ? SEAT : SHOW)[chat ? part : '']); if (mini || !active) return bot.pose(null);
   if (now - posedAt < 110) return;       // the mouse is only passing by
   bot.pose(poseOf(active), !page || !TALKS[page.id]?.includes(active.dataset.sig), again); again = false;
 }
@@ -127,11 +162,11 @@ function hover() {
 
 // ---------- Things people do ----------
 // heading: when the mouse is on its way to the photo, the rows it crosses don't count
-let heading = 0, trail = null; addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; mouse = [e.clientX, e.clientY]; trail ||= mouse; if (Math.hypot(mouse[0] - trail[0], mouse[1] - trail[1]) > 8) { if (picOn && !say.hidden && towards(trail, mouse, say.getBoundingClientRect())) heading = performance.now(); trail = mouse; } }, { passive: true });
+let heading = 0, trail = null; addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; mouse = [e.clientX, e.clientY]; movedAt = performance.now(); trail ||= mouse; if (Math.hypot(mouse[0] - trail[0], mouse[1] - trail[1]) > 8) { if (picOn && !say.hidden && towards(trail, mouse, say.getBoundingClientRect())) heading = performance.now(); trail = mouse; } }, { passive: true });
 function towards(a, b, r) { let near = 0, far = 1e9; for (const [i, lo, hi] of [[0, r.left - 20, r.right + 20], [1, r.top - 20, r.bottom + 20]]) { const d = b[i] - a[i] || 1e-6, p = (lo - b[i]) / d, q = (hi - b[i]) / d; near = Math.max(near, Math.min(p, q)); far = Math.min(far, Math.max(p, q)); } return near <= far; }      // does the line from a through b run into the box?
 root.addEventListener('pointerleave', () => { mouse = null; });
 // click anything and he fires at it. Hold on him, or on the name, and he keeps playing
-for (const el of [stage, ...titles.keys()]) el.addEventListener('pointerdown', e => { if (e.button || e.target.closest('#say, #bar, #ask, #fix')) return; const p = el === stage && (mini ? onBody(e) && 'body' : partAt(e.clientX, e.clientY, e.pointerType === 'mouse' ? 0 : 5)); if (p) { MADE[p] && !(chat && part === p) ? offer(p) : chat ? hush() : meet(); return; } intro = 9; down = e.pointerType === 'mouse'; holding = 0; shoot(e.clientX, e.clientY); });
+for (const el of [stage, ...all('h1')]) el.addEventListener('pointerdown', e => { if (e.button || e.target.closest('#say, #bar, #fix')) return; const p = el === stage && (mini ? onBody(e) && 'body' : partAt(e.clientX, e.clientY, e.pointerType === 'mouse' ? 0 : 5)); if (p) { MADE[p] && !(chat && part === p) ? offer(p) : chat ? hush() : meet(); return; } intro = 9; down = e.pointerType === 'mouse'; holding = 0; shoot(e.clientX, e.clientY); });
 for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, () => { down = false; });
 for (const v of all('main')) v.addEventListener('click', e => { if (e.target.closest('a, button, summary, h1, .pics, .cover') || !getSelection().isCollapsed) return; intro = 9; shoot(e.clientX, e.clientY); });
 for (const r of all('details.row')) r.firstElementChild.addEventListener('click', () => { if (!r.open) { intro = 9; free = 0; pin = { r, y: scrollY, t: performance.now() }; shoot(...point(r)); } });
@@ -140,12 +175,12 @@ for (const b of all('header a, footer a, footer button')) b.addEventListener('fo
 for (const a of all('.photo')) a.addEventListener('click', e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); enlarge(a); });
 // a stage of the circuit: his chest shows it, and he fires at the button
 for (const b of all('[data-wave]')) b.addEventListener('click', () => { const s = b.closest('.stop'), k = b.dataset.wave; s.dataset.sig = k; for (const o of all('[data-wave]', s)) o.setAttribute('aria-pressed', o === b); for (const w of all('.wave', s)) w.hidden = w.dataset.for !== k; intro = 9; bot.show(SIGNALS[k]); shoot(...middle(b)); });
-for (const a of all('.cover')) a.addEventListener('click', e => { if (e.ctrlKey || e.metaKey || e.shiftKey || still) return; e.preventDefault(); intro = 9; pin = null; shoot(...point(a.closest('.row'))); setTimeout(() => { location.hash = a.hash; }, 430); });
+for (const a of all('.cover')) a.addEventListener('click', e => { if (e.ctrlKey || e.metaKey || e.shiftKey || still) return; e.preventDefault(); intro = 9; pin = null; const r = a.closest('.row'), to = point(r); shoot(...to); titles.get(r.querySelector('b')).hit(...to, 14); setTimeout(() => { location.hash = a.hash; }, 430); });       // the page opens soon, so the title doesn't wait for the shot to land
 let homeY = 0, going = ''; const TITLE = document.title;
 function route() {
   ride = null; const id = location.hash.slice(1), to = all('.project').find(p => p.id === id) || null; if (to !== page) {
-    if (!page) homeY = scrollY; page = to; for (const v of all('main')) v.hidden = v !== (page || $('home')); rows = all('[data-sig]', page || $('home')); active?.classList.remove('on'); active = null; pin = null; mouse = page ? null : mouse; next = null; settle = 0; picture(null); words = page ? '' : MOTTO; $('words').textContent = words; bot.show(null); bot.shots = []; bot.queue = 0; bot.strum = null; free = 0; if (page || homeY) intro = 9;
-    mendAll(); if (chat) hush(); document.title = page ? `${page.querySelector('.sr').textContent}, ${TITLE}` : TITLE; fit(); scrollTo({ top: page || id !== 'projects' ? 0 : homeY, behavior: 'instant' }); if (!page && id !== 'projects') $(id)?.scrollIntoView({ behavior: 'instant' });
+    if (!page) homeY = scrollY; page = to; for (const v of all('main')) v.hidden = v !== (page || $('home')); rows = all('[data-sig]', page || $('home')); active?.classList.remove('on'); active = null; pin = null; mouse = page ? null : mouse; next = null; settle = 0; zone = ''; picture(null); words = ''; $('words').textContent = ''; bot.show(null); bot.shots = []; bot.queue = 0; bot.strum = null; free = 0; if (page || homeY) intro = 9;
+    mendAll(); if (chat) hush(); document.title = page ? `${page.querySelector('.sr').textContent}, ${TITLE}` : TITLE; fit(); scrollTo({ top: page ? 0 : homeY, behavior: 'instant' }); if (!page && id !== 'projects') $(id)?.scrollIntoView({ behavior: 'instant' });       // back to the same place in the list
   }
   if (going && !page) drive(going); going = '';
 }
@@ -184,33 +219,32 @@ const PLAY = { snake: 'Snake, running on my processor', digits: 'Draw a digit an
 addEventListener('message', e => { if (e.data === 'close' && e.source === $('bigBody').querySelector('iframe')?.contentWindow) $('big').close(); });       // Escape pressed inside a game
 bot.onhit = (x, y) => {
   const px = (V.x + x * V.S) / dpr + stageBox.left, py = stageBox.top + (V.y - y * V.S) / dpr, el = document.elementFromPoint(clamp(px, 1, innerWidth - 2), clamp(py, 1, innerHeight - 2)); if (!el) return;
-  const t = el.closest('h1'), soft = still || opening; opening = false; if (t && (soft || t.closest('.project'))) return titles.get(t).hit(px);       // on a project's page the title can't be broken
-  const g = !still && target(el, px, py); if (g) return smash(g, px, py); const m = el.closest('.links a, .links button, .row, #say, h2, main p'); if (m) { m.classList.remove('hit'); void m.offsetWidth; m.classList.add('hit'); setTimeout(() => m.classList.remove('hit'), 340); }
+  const g = target(el, px, py); if (titles.has(g)) return titles.get(g).hit(px, py); if (g && !still) return smash(g, px, py); const m = el.closest('.links a, .links button, .next a, .row, #say, h2, main p'); if (m) { m.classList.remove('hit'); void m.offsetWidth; m.classList.add('hit'); setTimeout(() => m.classList.remove('hit'), 340); }
 };
 
 // ---------- Every frame ----------
-let opening = false;       // his first shot of the visit only turns the name into blocks. It doesn't break it
 let intro = still ? 9 : 0, clock = 0, last = performance.now(), flew = 0, auto = 0;
 function act(dt) {
-  // he drops in, waves, steps aside, one shot at the name, then he is all yours
+  // he drops onto his amp, waves and says who he is. One shot at the name, then he is all yours
   if (intro < 9) {
-    clock += dt; if (scrollY > 60) intro = 9; else if (intro === 0) { spot = middleX; bot.wave = 9; intro = 1; }
+    clock += dt; if (scrollY > 60 || !atTop) intro = 9; else if (intro === 0) { spot = home; bot.wave = 9; intro = 1; }
     const drop = clamp(clock / .45, 0, 1), after = clamp((clock - .45) / .16, 0, 1); fall = intro === 1 ? drop < 1 ? (H / S + 20) * (1 - drop * drop) : Math.sin(after * Math.PI) * 5 : 0;
-    if (intro === 1 && drop === 1 && !bot.bits.length && after < .5) { bot.burst(-34, 2, 1); bot.burst(34, 2, 4); }
-    if (intro === 1 && clock > 2.1) { bot.wave = 0; intro = 2; } else if (intro === 2 && hop.t >= 1 && clock > 2.55) { shoot(...middle(name)); opening = true; intro = 3; } else if (intro === 3 && clock > 3.6) intro = 9; if (intro === 9) { fall = 0; if (bot.wave > 3) bot.wave = 0; }
-  }
+    if (intro === 1 && drop === 1 && !bot.bits.length && after < .5) { bot.burst(-50, 62, 1); bot.burst(50, 62, 4); bot.riff(); }
+    if (intro === 1 && clock > 2.2) { bot.wave = 0; intro = 2; } else if (intro === 2 && clock > 2.45) { shoot(...middle(name)); intro = 3; } else if (intro === 3 && clock > 3.5) intro = 9; if (intro === 9) { fall = 0; if (bot.wave > 3) bot.wave = 0; }
+  } bot.air = Math.round(fall);
   if (phone.matches) { const small = stageBox.bottom < stageBox.height * (mini ? .62 : .5); if (small !== mini) { mini = small; rise = mini ? 1 : 0; bot.shots = []; bot.bits = []; stage.classList.toggle('mini', mini); bot.quick = mini ? 2.6 : 1; intro = 9; } } else mini = false; rise = Math.max(0, rise - dt / .22);
   hover(); const said = overlay(); if (said !== saidNow && !settle && !chat) { saidNow = said; if (said) { picture(null); $('words').textContent = said; pop(); } else speak(active); }
-  const quiet = !chat && ((intro < 9 && clock < .7) || mini || !(zone === 'top' || picOn || (zone === 'list' && words) || saidNow) || (!picOn && (bot.deg > 34 || (bot.want > 27 && wide()))));       // never behind the guitar
+  const quiet = !chat && ((intro < 9 && clock < .7) || mini || !(picOn || words || saidNow) || (!picOn && (bot.deg > 34 || (bot.want > 27 && wide()))));       // never behind the guitar
   if (say.hidden !== quiet) say.hidden = quiet; if (!quiet) placeSay();
-  const sit = intro === 1 || (zone === 'end' && free <= 0); if (sit && zone === 'end' && hop.t >= 1 && (mini || spot === middleX) && bot.wave <= 0 && auto <= 0 && !still) { bot.hello(); auto = 9; } auto = Math.max(0, auto - dt);
+  introduce(dt); offerAsk(); placeFix();
+  const bye = zone === 'end' && free <= 0; if (bye && hop.t >= 1 && (mini || spot === middleX) && bot.wave <= 0 && auto <= 0 && !still) { bot.hello(); auto = 9; } auto = Math.max(0, auto - dt);
   type(dt); posture();
   // where he aims
   free = Math.max(0, free - dt); if (down) { holding += dt; if (holding > .34) { holding -= .21; firing(); shoot(...(mouse || freeAt)); } }
-  const frozen = hovering && free <= 0 && !chat && zone === 'top', at = free > 0 ? freeAt : chat || (ride && !ride.there) ? null : zone === 'list' && active ? point(active) : zone === 'top' && mouse && intro === 9 ? mouse : zone === 'end' && !sit ? point(hi) : sit ? null : middle(name); if (frozen) { if (!/guitar|board|motor/.test(hovering) && (bot.want > 27 || bot.want < -35)) bot.lookAt(-165, 132); }       // he holds still while the mouse is on him
+  const frozen = hovering && free <= 0 && !chat && zone === 'top', at = free > 0 ? freeAt : chat || (ride && !ride.there) ? null : zone === 'list' && active ? point(active) : zone === 'top' && mouse && intro === 9 ? mouse : zone === 'end' ? bye ? null : point(hi) : middle(name); if (frozen) { if (!/guitar|board|motor/.test(hovering) && (bot.want > 27 || bot.want < -35)) bot.lookAt(-165, 132); }       // he holds still while the mouse is on him
   else if (at) { const p = toStage(...at); p[0] = Math.min(p[0], -30); bot.lookAt(...p); } else bot.lookAt(-70, 20);
-  // small hops between waving and pointing
-  const goal = sit && !mini ? middleX : home; if (hop.t >= 1 && Math.abs(goal - spot) > 2 && !bot.strum && !bot.shots.length) hop = { t: 0, a: spot, b: goal, y: 0 }; if (hop.t < 1) { hop.t = Math.min(1, hop.t + dt / (still ? .001 : .34)); spot = Math.round(hop.a + (hop.b - hop.a) * ease(hop.t)); hop.y = Math.sin(hop.t * Math.PI) * 12; } else hop.y = 0;
+  // a small hop to the middle to say goodbye at the end of the page, and back
+  const goal = bye && !mini ? middleX : home; if (hop.t >= 1 && Math.abs(goal - spot) > 2 && !bot.strum && !bot.shots.length) hop = { t: 0, a: spot, b: goal, y: 0 }; if (hop.t < 1) { hop.t = Math.min(1, hop.t + dt / (still ? .001 : .34)); spot = Math.round(hop.a + (hop.b - hop.a) * ease(hop.t)); hop.y = Math.sin(hop.t * Math.PI) * 12; } else hop.y = 0;
 }
 function frame(now) {
   requestAnimationFrame(frame); let dt = clamp((now - last) / 1000, 0, .05); last = now; stageBox = stage.getBoundingClientRect(); driving(dt); choose(); if (settle && now > settle) { settle = 0; if (!chat && !overlay()) speak(next); } act(dt); fall2(dt); place(); for (const t of titles.values()) t.draw(now); for (; dt > 1e-4; dt -= 1 / 120) bot.step(Math.min(dt, 1 / 120));
@@ -220,15 +254,14 @@ function frame(now) {
 
 // ---------- Pieces that break ----------
 // Every shot knocks letters off. Grey text is gone after one, black text after three. Fallen letters fade out, and grow back after a pause, or at once when someone asks him to fix it.
-// A normal click on a link still opens it: links only take damage while the mouse is held down
-const GREY = '.row>span, .breaks, .project figcaption, .project .note, .project dt, .next span, thead th', BLACK = '.lede, .row b, #home h2, #home .links a, #home .links button, footer>p:not(.links), .back a, .project h2, .project .links button, .project p:not(.links, .back), .project dd, .project li, tbody th, td, .picks button, .next b', broken = new Map();
+// A normal click on a link still opens it: links only take damage while the mouse is held down. Hamza's name and the project titles never break (blockTitle, above)
+const GREY = '.row>span, .breaks, .project figcaption, .project .note, .project dt, .next span, thead th', BLACK = '.lede, .row:not(.goes) b, #home h2, #home .links a, #home .links button, footer>p:not(.links), .back a, .project h2, .project .links button, .project p:not(.links, .back), .project dd, .project li, tbody th, td, .picks button', broken = new Map();
 function target(el, x, y) {
   const row = el.closest('.goes'); if (row) return [...row.querySelectorAll('b, :scope>span')].find(e => { const b = e.getBoundingClientRect(); return y >= b.top - 3 && y <= b.bottom + 3; });
   return el.closest('h1') || el.closest(`${GREY}, ${BLACK}`);
 }
 function split(g) {
-  const b = { html: g.innerHTML, ch: [], t: 0, hits: 0, title: g.matches('h1') }, add = el => b.ch.push({ el, x: 0, y: 0, r: 0, cx: 0, cy: 0, cr: 0, on: false }); broken.set(g, b);
-  if (b.title) { for (const i of all('i', g)) if (i.textContent.trim()) { i.classList.add('ch'); add(i); } return b; }
+  const b = { html: g.innerHTML, ch: [], t: 0, hits: 0 }, add = el => b.ch.push({ el, x: 0, y: 0, r: 0, cx: 0, cy: 0, cr: 0, on: false }); broken.set(g, b);
   const walk = document.createTreeWalker(g, NodeFilter.SHOW_TEXT), texts = []; while (walk.nextNode()) if (walk.currentNode.data.trim()) texts.push(walk.currentNode);
   for (const n of texts) { const f = document.createDocumentFragment(); for (const w of n.data.split(/(\s+)/)) { if (!w.trim()) { f.append(w); continue; } const u = document.createElement('u'); u.className = 'w'; for (const c of w) { const i = document.createElement('i'); i.className = 'ch'; i.textContent = c; u.append(i); add(i); } f.append(u); } n.replaceWith(f); }
   return b;
@@ -237,13 +270,13 @@ const HEAL = 8, REGROW = .7;       // seconds until it grows back, and how long 
 function smash(g, x, y) {
   const b = broken.get(g) || split(g), left = []; if (b.t > HEAL) { for (const c of b.ch) grow(c); b.hits = 0; }       // shot again while it was growing back
   for (const c of b.ch) if (!c.on) { const q = c.el.getBoundingClientRect(), dx = q.left + q.width / 2 - x, dy = q.top + q.height / 2 - y; left.push([c, dx, dy, Math.hypot(dx, dy), q]); }
-  b.t = 0; b.hits++; const need = g.matches(GREY) ? 1 : 3, go = need - b.hits, all3 = go <= 0; if (b.title) all3 ? titles.get(g).stop() : titles.get(g).hit(x);
+  b.t = 0; b.hits++; const need = g.matches(GREY) ? 1 : 3, go = need - b.hits, all3 = go <= 0;
   const far = Math.max(1, ...left.map(l => l[3])); left.sort((p, q) => p[3] / far + Math.random() * .7 - q[3] / far - Math.random() * .7);       // mostly the letters near the shot, plus a few others
-  for (const [c, dx, , d, q] of left.slice(0, all3 ? left.length : Math.ceil(left.length / (go + 1)))) { const k = Math.max(.35, 1 - d / 260); Object.assign(c, { on: true, x: 0, y: 0, r: 0, age: -d / 1400, floor: Math.max(60, innerHeight - q.bottom - 4 - Math.random() * 14), vx: clamp(dx * 2.2, -260, 260) * k + (Math.random() - .5) * 240, vy: -520 * k * (.4 + Math.random() * .7), vr: (Math.random() - .5) * 900 }); c.el.classList.remove('off', 'back'); c.el.classList.add('fly'); }
+  for (const [c, dx, , d, q] of left.slice(0, all3 ? left.length : Math.ceil(left.length / (go + 1)))) { const k = Math.max(.35, 1 - d / 260); Object.assign(c, { on: true, x: 0, y: 0, r: 0, age: -d / 1400, floor: Math.max(60, innerHeight - q.bottom - 4 - Math.random() * 14), vx: clamp(dx * 2.2, -260, 260) * k + (Math.random() - .5) * 240, vy: -520 * k * (.4 + Math.random() * .7), vr: (Math.random() - .5) * 900 }); c.el.classList.remove('back'); c.el.classList.add('fly'); }
   $('fix').hidden = false;
 }
 function grow(c) { if (!c.on) return; c.on = false; c.el.style.cssText = ''; c.el.classList.remove('fly'); c.el.classList.add('back'); }
-function mend(g, b) { broken.delete(g); if (b.title) for (const c of b.ch) { c.el.classList.remove('ch', 'fly', 'back'); c.el.style.cssText = ''; } else g.innerHTML = b.html; }
+function mend(g, b) { broken.delete(g); g.innerHTML = b.html; }
 function mendAll() { for (const [g, b] of broken) mend(g, b); $('fix').hidden = true; }
 function repair() { for (const b of broken.values()) b.t = HEAL; $('fix').hidden = true; }
 function fall2(dt) {
@@ -255,6 +288,8 @@ function fall2(dt) {
     }
   }
 }
+// "Fix the page" floats just above his head while something is broken
+let fixAt = ''; function placeFix() { const b = $('fix'); if (b.hidden || mini) return; const [, y] = bot.out(0, 196), key = [spot, Math.round(y / 4), S, H].join(); if (key === fixAt) return; fixAt = key; b.style.cssText = `left:${spot * S / dpr}px;bottom:${Math.min((FLOOR + Math.max(y, 150)) * S / dpr, H / dpr - 34)}px`; }
 // Hold the mouse on anything and he keeps firing at it. Letting go after that doesn't count as a click
 let held = false, from = null; for (const v of all('main')) { v.addEventListener('pointerdown', e => { held = false; if (e.button || e.pointerType !== 'mouse' || still) return; from = [e.clientX, e.clientY]; if (!e.target.closest('h1')) { down = true; holding = 0; } }); v.addEventListener('click', e => { if (held && e.detail) { held = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true); }
 addEventListener('pointermove', e => { if (down && !held && from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 7) down = false; }, { passive: true });       // that's someone selecting text
@@ -263,7 +298,7 @@ function firing() { if (!held && from) { held = true; intro = 9; root.classList.
 
 // ---------- Talking to him ----------
 // Every line is written here. There is no chatbot
-const HELLO = 'I’m RobotHamza. Hamza can’t be everywhere at once, so I’m here to cover. I’m made of everything he’s built. Click a part of me to see where it came from.';
+const HELLO = LINES.join(' '), AGAIN = 'What do you want to know?';       // his introduction in one go, for someone who clicks him before he has said it
 const ANSWERS = {
   why: ['He wants you to remember him after you close this page. Hard to forget a robot with a guitar for an arm.', ''],
   cool: ['The Game Boy console. As a kid he spent hours running old Nintendo games on his iPad. Now he’s building his own handheld for them.', '<a href="#game-boy">See the console</a>'],
@@ -271,20 +306,22 @@ const ANSWERS = {
 };
 const onBody = e => { const [x, y] = toStage(e.clientX, e.clientY); return Math.abs(x) < 46 && y > 0 && y < 178; };
 function tell(text) { const p = $('line'); typed = still ? 1e9 : 0; line = text; p.setAttribute('aria-label', text); type(0); if (!still) bot.show(SIGNALS.voice); }
-function type(dt) { if (!line) return; typed += dt * 48; const n = Math.floor(typed), p = $('line'); if (n >= line.length) { p.textContent = line; line = ''; bot.show(active && SIGNALS[active.dataset.sig]); return; } const rest = document.createElement('span'); rest.textContent = line.slice(n); p.replaceChildren(line.slice(0, n), rest); }
-function openChat() { intro = 9; fall = 0; clock = 9; noteTill = 0; saidNow = ''; picture(null); chat = true; say.classList.add('chat'); $('chat').hidden = false; $('words').hidden = true; $('more').textContent = ''; say.hidden = false; pop(); }
-function meet() { part = ''; openChat(); $('yn').hidden = true; $('bye').hidden = false; $('asks').hidden = false; for (const b of all('#asks button')) b.hidden = b.id === 'mendIt' && !broken.size; bot.hello(); tell(HELLO); }
+function type(dt) { if (!line) return; typed += dt * 48; const n = Math.floor(typed); spell($('line'), line, n); if (n >= line.length) { line = ''; bot.show(active && SIGNALS[active.dataset.sig]); } }
+let opener = null;       // what had the keyboard's attention before he started talking
+function openChat() { if (!chat) opener = document.activeElement; intro = 9; fall = 0; clock = 9; noteTill = 0; saidNow = ''; picture(null); chat = true; say.classList.add('chat'); $('chat').hidden = false; $('words').hidden = true; $('more').textContent = ''; say.hidden = false; pop(); }
+function meet() { part = ''; openChat(); $('yn').hidden = true; $('bye').hidden = false; $('asks').hidden = false; for (const b of all('#asks button')) b.hidden = b.id === 'mendIt' && !broken.size; bot.hello(); tell(nth < 2 ? HELLO : AGAIN); nth = 2; told = 9; }
 // someone clicked a part of him
-function offer(k) { const [id, , oh, ask] = MADE[k], here = page?.id === id; part = k; openChat(); bot.wave = 0; $('asks').hidden = true; $('yn').hidden = false; $('yes').hidden = here; $('bye').hidden = true; $('no').textContent = here ? 'Close' : 'No thanks'; tell(`${oh} ${here ? 'You’re looking at that project right now.' : ask}`); }
+function offer(k) { const [id, , oh, ask] = MADE[k], here = page?.id === id; part = k; knows = true; openChat(); bot.wave = 0; $('asks').hidden = true; $('yn').hidden = false; $('yes').hidden = here; $('bye').hidden = true; $('no').textContent = here ? 'Close' : 'No thanks'; tell(`${oh} ${here ? 'You’re looking at that project right now.' : ask}`); }
 function hush() { chat = false; part = ''; line = ''; say.classList.remove('chat'); $('chat').hidden = true; $('words').hidden = false; bot.show(active && SIGNALS[active.dataset.sig]); speak(active); }
-$('ask').addEventListener('click', () => { if (chat) return hush(); meet(); $('asks').firstElementChild.focus({ preventScroll: true }); }); $('bye').addEventListener('click', () => { hush(); $('ask').focus({ preventScroll: true }); });
-addEventListener('keydown', e => { if (e.key === 'Escape' && chat && !$('big').open) hush(); });
+function leave() { const back = opener; hush(); offerAsk(); if (back !== document.body) back?.focus({ preventScroll: true }); }       // and the keyboard goes back to where it was
+for (const b of [$('ask'), $('ask2')]) b.addEventListener('click', () => { meet(); $('asks').firstElementChild.focus({ preventScroll: true }); }); $('bye').addEventListener('click', leave);
+addEventListener('keydown', e => { if (e.key === 'Escape' && chat && !$('big').open) leave(); });
 for (const b of [$('fix'), $('mendIt')]) b.addEventListener('click', () => { if (!chat) meet(); repair(); $('mendIt').hidden = true; $('more').textContent = ''; $('asks').querySelector('button:not([hidden])').focus({ preventScroll: true }); tell('Fixed it. Good as new. Go on, break it again.'); });
 for (const b of all('#asks [data-ask]')) b.addEventListener('click', () => { const [t, more] = ANSWERS[b.dataset.ask]; $('more').innerHTML = more; for (const o of all('#asks button')) o.hidden = o === b || (o.id === 'mendIt' && !broken.size); $('asks').querySelector('button:not([hidden])').focus({ preventScroll: true }); tell(t); });
 $('more').addEventListener('click', e => { if (e.target.closest('a')) hush(); });
-$('yes').addEventListener('click', () => { const id = MADE[part][0]; hush(); take(id); }); $('no').addEventListener('click', hush);
-for (const b of all('#parts button')) b.addEventListener('click', () => { offer(b.dataset.part); ($('yes').hidden ? $('no') : $('yes')).focus({ preventScroll: true }); });       // the same parts, for the keyboard
+$('yes').addEventListener('click', () => { const id = MADE[part][0]; hush(); take(id); }); $('no').addEventListener('click', leave);
+for (const b of all('#parts [data-part]')) b.addEventListener('click', () => { offer(b.dataset.part); ($('yes').hidden ? $('no') : $('yes')).focus({ preventScroll: true }); });       // the same parts, for the keyboard
 
-await Promise.allSettled(['80px "Press Start 2P"', '20px Archivo', '700 20px Archivo'].map(f => document.fonts.load(f))); addEventListener('resize', fit); phone.addEventListener('change', fit); fit(); route(); requestAnimationFrame(frame);
-Object.assign(window, { bot, site: { get active() { return active?.querySelector('h1 .sr, h2, b')?.textContent; }, get zone() { return zone; }, get intro() { return intro; }, get S() { return V.S; }, get mini() { return mini; }, get ride() { return ride; }, get hovering() { return hovering; } } }); root.dataset.ready = 1;
+await Promise.allSettled(['80px "Press Start 2P"', '20px Archivo', '700 20px Archivo'].map(f => document.fonts.load(f))); addEventListener('resize', fit); phone.addEventListener('change', () => { picture(null); fit(); speak(active); }); fit(); route(); requestAnimationFrame(frame);
+Object.assign(window, { bot, site: { get active() { return active?.querySelector('h1 .sr, h2, b')?.textContent; }, get line() { return nth; }, get showing() { return showing; }, blocks: changed, get zone() { return zone; }, get intro() { return intro; }, get S() { return V.S; }, get mini() { return mini; }, get ride() { return ride; }, get hovering() { return hovering; } } }); root.dataset.ready = 1;
 addEventListener('load', () => setTimeout(() => { for (const a of all('.pic:first-child')) { const i = new Image(); i.src = a.querySelector('img').src; } }, 1500));

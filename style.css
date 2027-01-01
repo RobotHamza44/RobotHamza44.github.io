@@ -12,7 +12,7 @@ main{padding:clamp(20px,6svh,72px) 26px 0 var(--pad);max-width:calc(47em + var(-
 
 header{display:grid;gap:clamp(10px,2svh,20px)}
 h1{position:relative;justify-self:start;font-size:clamp(32px,3vw,58px);line-height:1.08;font-weight:720;font-stretch:106%;letter-spacing:-.02em;margin-left:-.05em;cursor:crosshair}
-.sr+span{white-space:nowrap}h1 canvas{position:absolute;left:.05em;top:50%;pointer-events:none;image-rendering:pixelated}h1 i{font-style:normal}h1 i.off{opacity:0}
+.sr+span{white-space:nowrap}:is(h1,.goes b) canvas{position:absolute;pointer-events:none;image-rendering:pixelated}:is(h1,.goes b) i{font-style:normal}.goes b span{color:inherit}i.off{opacity:0}
 .lede{font-size:clamp(17px,1.35vw,26px);line-height:1.4;max-width:28em;text-wrap:balance}.ask{font-weight:640}
 .links{display:flex;flex-wrap:wrap;gap:2px 1.5em}
 .links a,.links button,#all,#bigClose{font:inherit;color:inherit;background:none;border:0;padding:.3em 0;cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--faint);text-underline-offset:.3em}
@@ -36,8 +36,8 @@ summary::before{content:"+";position:absolute;left:-1.15em;margin-top:.13em;colo
 footer{padding:72px 0 0;min-height:64svh;display:grid;gap:.7em;align-content:start}footer h2{font-size:clamp(30px,3vw,58px);line-height:1.1;font-weight:720;margin:0}footer p{font-size:clamp(18px,1.6vw,31px);line-height:1.4;max-width:27em;text-wrap:pretty}.mail a{font-weight:600}
 
 /* the projects are the biggest thing on the page */
-#built{font-size:clamp(18px,1.6vw,31px)}.goes{display:block;padding:.42em 0 .5em}.goes .cover{display:block}.goes b{font-size:clamp(33px,min(2.4vw + 17px,7.4cqi),70px);line-height:1.08;font-weight:720;font-stretch:104%;letter-spacing:-.022em}.goes>span{display:block;font-size:1.06em}.goes::before{display:none}
-.breaks{color:var(--soft);margin:-.2em 0 .6em}.w{white-space:nowrap;text-decoration:none}.ch{display:inline-block;font-style:normal;white-space:pre;will-change:transform}.firing *{user-select:none!important;-webkit-user-select:none!important;cursor:crosshair!important}h1 .ch{display:inline-block}.ch.back{animation:back .22s steps(4)}@keyframes back{from{transform:scale(.1);color:var(--red)}}.ch.fly{color:var(--red);position:relative;z-index:3}
+#built{font-size:clamp(18px,1.6vw,31px)}.goes{display:block;padding:.42em 0 .5em}.goes .cover{display:block}.goes b{position:relative;display:inline-block;font-size:clamp(33px,min(2.4vw + 17px,7.4cqi),70px);line-height:1.08;font-weight:720;font-stretch:104%;letter-spacing:-.022em}.goes>span{display:block;font-size:1.06em}.goes::before{display:none}
+.breaks{color:var(--soft);margin:-.2em 0 .6em}.w{white-space:nowrap;text-decoration:none}.ch{display:inline-block;font-style:normal;white-space:pre;will-change:transform}.firing *{user-select:none!important;-webkit-user-select:none!important;cursor:crosshair!important}.ch.back{animation:back .22s steps(4)}@keyframes back{from{transform:scale(.1);color:var(--red)}}.ch.fly{color:var(--red);position:relative;z-index:3}
 /* a project's own page */
 .project[hidden]:target{display:block!important}       /* only matters if the scripts did not start */
 .goes::before{content:"+";position:absolute;left:-1.15em;margin-top:.13em;color:var(--faint);font-weight:500}.goes.on::before,.goes.on .cover{color:var(--red)}.cover{color:inherit;text-decoration:none}.cover::after{content:"";position:absolute;inset:0 0 0 -1.2em}
@@ -69,7 +69,7 @@ table{border-collapse:collapse;width:100%;max-width:30em;font-variant-numeric:ta
 #bar{display:none}
 /* the keyboard's way to his parts: hidden until one has focus */
 #parts button{position:absolute;left:16px;bottom:16px;z-index:5;font:600 15px/1.35 Archivo,sans-serif;color:var(--ink);background:#fff;border:3px solid var(--ink);padding:.5em .8em;cursor:pointer}#parts button:not(:focus-visible){width:1px;height:1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);pointer-events:none}
-#fix{right:152px!important}#ask,#fix{position:absolute;right:22px;top:14px;z-index:3;font:600 13px/1.5 Archivo,sans-serif;color:var(--ink);background:none;border:0;padding:4px 0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:.3em}#ask:hover,#fix:hover{color:var(--red)}
+#words span{opacity:0}#ask,#fix{font:600 clamp(14px,1vw,20px)/1.4 Archivo,sans-serif;color:var(--ink);background:none;border:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:.3em}#ask{display:block;padding:0 16px 13px}#ask:hover,#fix:hover{color:var(--red)}#fix{position:absolute;z-index:3;padding:4px 0;transform:translateX(-50%);white-space:nowrap}
 #say.chat{max-width:none;width:min(clamp(360px,26vw,620px),calc(100vw - 32px));z-index:4;cursor:default}#chat{padding:14px 16px 10px;display:grid;gap:10px}#line{font:400 clamp(12px,.85vw,20px)/1.8 "Press Start 2P",monospace}#line span{opacity:0}#more:empty{display:none}
 #asks{display:grid;gap:2px}#yn{display:flex;gap:1.6em}#chat #yes{color:var(--red);text-decoration-color:var(--red)}#chat button,#more a{font:600 clamp(15px,1.05vw,21px)/1.35 Archivo,sans-serif;text-align:left;color:var(--ink);background:none;border:0;padding:.38em 0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:.3em}#chat button:hover,#more a:hover{color:var(--red)}#chat #bye{justify-self:end;font-weight:400;color:var(--soft)}#more a{color:var(--red)}
 
@@ -92,5 +92,5 @@ main{container-type:inline-size}
   .pic:hover,.pic.on{outline:0}#words{font-size:10px;padding:10px 11px 8px;max-width:18em}
   #stage.mini #bar{display:flex;position:absolute;left:var(--pad);bottom:0;height:92px;align-items:center;gap:22px;z-index:3;cursor:default}#bar a{color:inherit;text-decoration-color:var(--faint);text-underline-offset:.3em;padding:12px 0}#bar a:first-child{font-weight:680;text-decoration:none}#stage.mini{box-shadow:0 1px 0 #2a0b0e22}
 }
-@media(max-width:760px),(max-width:1000px) and (orientation:portrait){.goes{padding:.5em 0}.goes b{font-size:clamp(28px,8.6vw,52px)}#ask{right:auto;left:var(--pad)}#fix{right:auto!important;left:calc(var(--pad) + 128px)}#stage.mini :is(#ask,#fix){display:none}#say.chat{position:fixed;left:12px;right:12px;bottom:12px;width:auto;border-width:3px;z-index:9}#say.chat>i{display:none}#line{font-size:11px}}
+@media(max-width:760px),(max-width:1000px) and (orientation:portrait){.goes{padding:.5em 0}.goes b{font-size:clamp(28px,8.6vw,52px)}#ask{padding:2px 11px 10px}#stage.mini #fix{display:none}#say.chat{position:fixed;left:12px;right:12px;bottom:12px;width:auto;border-width:3px;z-index:9}#say.chat>i{display:none}#line{font-size:11px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}

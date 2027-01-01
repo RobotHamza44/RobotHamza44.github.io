@@ -2,7 +2,7 @@
 
 The source of my portfolio site: <https://robothamza44.github.io>
 
-RobotHamza, the pixel robot on the page, is put together from my projects. His chest screen shows a signal for whatever you're reading, his guitar fires at anything you click, and clicking a part of him takes you to the project it came from. The text breaks when it gets shot, and grows back.
+RobotHamza, the pixel robot on the page, is put together from my projects. His chest screen shows a signal for whatever you're reading, his guitar fires at anything you click, and clicking a part of him takes you to the project it came from. The text breaks when it gets shot, and grows back. My name and the project titles turn into block letters instead, and stay that way.
 
 There is no build step. To run it, start `python3 -m http.server` in this folder and open <http://localhost:8000>.
 
