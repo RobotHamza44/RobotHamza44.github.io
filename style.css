@@ -33,7 +33,7 @@ summary::before{content:"+";position:absolute;left:-1.15em;margin-top:.13em;colo
 @keyframes hit{0%{transform:translate(-7px,2px)}25%{transform:translate(5px,-2px)}50%{transform:translate(-3px,1px)}75%{transform:translate(1px,0)}}
 .hit>summary b,.flat.hit>b,h2.hit,p.hit,a.hit,button.hit,#say.hit{animation:hit .32s steps(1)}a.hit,button.hit{display:inline-block}
 #all{padding:0;color:var(--soft)}
-footer{padding:72px 0 0;min-height:64svh;display:grid;gap:.7em;align-content:start}footer h2{font-size:clamp(30px,3vw,58px);line-height:1.1;font-weight:720;margin:0}footer p{font-size:clamp(18px,1.6vw,31px);line-height:1.4;max-width:27em;text-wrap:pretty}.mail a{font-weight:600}
+footer{padding:72px 0 0;min-height:64svh;display:grid;gap:.7em;align-content:start}footer h2{font-size:clamp(30px,3vw,58px);line-height:1.1;font-weight:720;margin:0}footer p{font-size:clamp(18px,1.6vw,31px);line-height:1.4;max-width:27em;text-wrap:pretty}.mail a{font-weight:600}footer{grid-template-rows:repeat(4,auto) 1fr}footer .pdf{align-self:end;font-size:14px}footer .pdf a{color:var(--soft)}
 
 /* the projects are the biggest thing on the page */
 #built{font-size:clamp(18px,1.6vw,31px)}.goes{display:block;padding:.42em 0 .5em}.goes .cover{display:block}.goes b{position:relative;display:inline-block;font-size:clamp(33px,min(2.4vw + 17px,7.4cqi),70px);line-height:1.08;font-weight:720;font-stretch:104%;letter-spacing:-.022em}.goes>span{display:block;font-size:1.06em}.goes::before{display:none}
