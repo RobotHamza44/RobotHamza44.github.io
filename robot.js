@@ -23,15 +23,15 @@ const NOTES = [['....x...', '....xx..', '....xxx.', '....x.xx', '....x..x', '...
 export const LIGHT = { a: '#ffffff', b: '#f3aaa6', c: '#f25a55' }, RED = { a: '#d81b24', b: '#f0777a', c: '#f3aaa6' };
 const notes = P => P.sheet ||= NOTES.map(r => pix(r, { x: P.a, k: INK })), calm = (x, t) => 5.5 * Math.sin(x * .33 - t * 4.2);
 
-// Legs come in eleven pictures. For each: which one, and how far the hips drop from standing
-const LEG = { stand: [0, 0], l1: [1, 0], l2: [2, 0], r1: [3, 0], r2: [4, 0], crouch: [5, -22], wide: [6, -8], lounge: [7, -62], sit: [8, -8], sitl: [9, -8], sitr: [10, -8] }, HIP = 84;
+// Legs come in eight pictures. For each: which one, and how far the hips drop from standing
+const LEG = { stand: [0, 0], l1: [1, 0], l2: [2, 0], r1: [3, 0], r2: [4, 0], crouch: [5, -22], wide: [6, -8], lounge: [7, -62] }, HIP = 84;
 // where the eye is in each of the 15 head pictures (5 heights, 3 turns)
 const EYE = [[27, 31, 16, 14], [30, 31, 16, 14], [32, 31, 16, 14], [27, 29, 16, 14], [30, 29, 16, 14], [32, 30, 16, 14], [27, 28, 16, 14], [30, 28, 16, 14], [32, 29, 16, 14], [27, 26, 16, 14], [30, 26, 16, 14], [33, 27, 14, 14], [27, 24, 16, 14], [30, 25, 16, 14], [33, 25, 16, 14]];
 const REST = { x: 0, y: 0, rot: 0, dx: 0, dy: 0, lean: 0, hx: 0, hy: 0, tilt: 0 }, turnBy = (x, y, d) => { const c = Math.cos(d * D), s = Math.sin(d * D); return [c * x - s * y, s * x + c * y]; };
 export class RobotHamza {
   constructor(assets, still = false, paint = RED) {
     this.paint = paint; this.A = assets; this.sig = this.was = calm; this.sweep = 99; this.still = still; this.t = 0; this.num = '#f6efec'; this.face = 1; this.turn = 0; this.deg = 20; this.vdeg = 0; this.aim = null; this.want = 20; this.kick = 0; this.vkick = 0; this.notes = []; this.shots = []; this.bits = []; this.n = 0; this.strum = null; this.queue = 0; this.late = 0; this.wave = 0; this.reach = 0;
-    this.po = null; this.pt = 0; this.chest = true; this.hot = 0; this.U = { ...REST }; this.legs = 'stand'; this.focus = ''; this.spinning = 0; this.hold = null; this.calm = false; this.room = 145; this.tug = { u: 0, down: true }; this.lid = 0; this.back = false; this.palm = false; this.pick = true; this.pivot = [0, 0]; this.seat = 0; this.sat = null; this.rest = false; this.idle = 0; this.air = 0; this.top = 118; this.found = 9; this.lost = '';
+    this.po = null; this.pt = 0; this.chest = true; this.hot = 0; this.U = { ...REST }; this.legs = 'stand'; this.focus = ''; this.spinning = 0; this.hold = null; this.calm = false; this.room = 145; this.tug = { u: 0, down: true }; this.lid = 0; this.back = false; this.palm = false; this.pick = true; this.pivot = [0, 0]; this.rest = false; this.idle = 0; this.edge = 67; this.top = 118; this.low = 9; this.found = 9; this.lost = '';
     this.e = [-47, 84]; this.h = [-4, 82]; this.hd = 5; this.head = 7; this.blink = 2; this.buzz = 0; this.led = 0; this.squash = 0; this.S = 0; this.onhit = null; this.scr = canvas(SW, SH); this.spinA = 0; this.spinV = .6;
   }
   // point at a spot in stage space: art pixels from the feet, y up
@@ -48,13 +48,12 @@ export class RobotHamza {
   loc(x, y) { const u = this.U, p = this.pivot; let q = turnBy(x - p[0] - u.x, y - p[1] - u.y, -u.rot); q = turnBy(q[0] + p[0] - u.dx, q[1] + p[1] - HIP - u.dy, -u.lean); return [q[0], q[1] + HIP]; }
   // which part of him is at this spot on the stage? pad: how much bigger to make the small parts, for fingers
   part(x, y, pad = 0) {
-    x *= this.face; const [a, b] = this.loc(x, y), E = this.E(), [u, v] = turnBy(a - E[0], b - E[1], -this.deg), [ex, ey] = this.eyeAt(), z = pad, lx = x - this.U.x, ly = y - this.U.y, down = this.legs === 'lounge', sit = this.sits;
+    x *= this.face; const [a, b] = this.loc(x, y), E = this.E(), [u, v] = turnBy(a - E[0], b - E[1], -this.deg), [ex, ey] = this.eyeAt(), z = pad, lx = x - this.U.x, ly = y - this.U.y, down = this.legs === 'lounge';
     if (Math.hypot(u, v) < 9 + z / 2) return 'motor'; if (u > 5 && u < 20 + z && v > -14 && v < 13) return 'board'; if (u > 0 && u < 118 && Math.abs(v) < (u < 50 ? 20 : 8 + z)) return 'guitar';
     if (Math.hypot(a - ex, b - ey) < 9 + z) return 'eye'; if (a > -36 && a < 15 && b > 94 - z && b < 108) return 'chip'; if (Math.abs(a) < 31 && b >= 108 && b < 140) return 'screen';
     if ((Math.abs(a) < 40 && b > 74 && b < 140) || (Math.abs(a) < 26 && b >= 140 && b < 182) || (a < -28 && a > -62 && b > 106 && b < 142)) return 'body';
-    if (down) return lx > -8 && lx < 88 && ly > -2 && ly < 58 ? 'body' : ''; if (sit) return Math.abs(lx) < 40 && ly > 20 - z && ly < 50 ? 'boots' : Math.abs(lx) < 38 && ly >= 50 && ly < 84 ? 'knee' : Math.abs(lx) < 54 && ly > -2 && ly < 62 ? 'body' : ''; return Math.abs(lx) < 42 && ly > -4 && ly < 82 ? (ly < 23 + z ? 'boots' : ly < 58 ? 'knee' : 'body') : '';
+    if (down) return lx > -8 && lx < 88 && ly > -2 && ly < 58 ? 'body' : ''; return Math.abs(lx) < 42 && ly > -4 && ly < 82 ? (ly < 23 + z ? 'boots' : ly < 58 ? 'knee' : 'body') : '';
   }
-  get sits() { return this.legs.startsWith('sit'); }
   eyeAt() { const e = EYE[this.head % 15]; return [e[0] - 28 + this.U.hx, 176 + this.bob() - e[1] + this.U.hy]; }
   fire() { this.queue = Math.min(2, this.queue + 1); this.late = 0; this.wave = 0; }
   hello() { this.wave = 2.2; }
@@ -81,15 +80,15 @@ export class RobotHamza {
     // his posture. Firing at something interrupts it
     const p = { legs: 'stand', ...REST, pivot: [0, 0], lid: 0, k: 13, spin: 0, look: null, arm: null, sp: 13, open: false, pick: true, back: false, g: null }, U = this.U; this.hot = this.queue || this.strum ? .45 : Math.max(0, this.hot - dt);
     if (this.po) { this.pt += dt; if (this.hot && !this.po.keep) this.pt = 0; this.po.fn(p, this.still ? this.po.at ?? 1 : this.pt, this); if (this.hot) { p.arm = p.g = p.look = null; p.spin = 0; p.back = false; p.lid = 0; if (!this.po.keep) { p.rot *= .3; p.y = Math.max(0, p.y); } } }
-    if (this.po?.seat) this.sat = this.po.seat; this.seat = clamp(this.seat + (this.po?.seat ? dt : -dt) / (this.still ? .001 : .17), 0, 1); this.idle = this.rest ? this.idle + dt : 0;       // what he sits on comes up through the floor, and goes back down when he gets up
+    this.idle = this.rest ? this.idle + dt : 0;
     { const K = this.still ? 1 : k(p.k); for (const n in REST) U[n] += ((n === 'dy' ? p.dy + LEG[p.legs][1] : p[n]) - U[n]) * K; } this.legs = p.legs; this.pivot = p.pivot; this.spinning = p.spin; this.lid = p.lid; this.back = p.back; this.pick = p.pick; this.palm = p.open && !!p.arm; this.hold = p.g;
-    // the strumming arm: rests at the belt, reaches over, sweeps the strings, comes back. near: when he sits he's by the edge of the window, so he waves with his arm in
+    // the strumming arm: rests at the belt, reaches over, sweeps the strings, comes back. edge: how much room there is behind him. Right by the edge of the window he waves with his arm in
     if (this.queue) { this.late += dt; if (!this.turn && (!held && Math.abs(this.want - this.deg) < 5 || this.late > .5) && (!this.strum || this.strum.t > .2)) { this.queue--; this.strum = { t: this.reach > .6 ? .06 : 0, dir: this.strum ? -this.strum.dir : 1, done: false, to: this.aim && [...this.aim] }; } }
     const E = this.E(), g = this.deg * D, c = Math.cos(g), s = Math.sin(g), on = (u, v) => [E[0] + c * u + s * v, E[1] + s * u - c * v]; let e = [-47, 84], h = [-5, 82], hd = 8, sp = 13;
     if (this.strum) {
       const q = this.strum; q.t += dt; const w = q.t < .08 ? -13 * q.dir : q.t < .18 ? mix(-13, 13, (q.t - .08) / .1) * q.dir : 13 * q.dir; h = on(29, w); e = [mix(-20, -8, clamp(this.deg / 90, 0, 1)), 82 + clamp(this.deg, -60, 0) * .12]; sp = q.t < .08 ? 40 : 80; hd = this.armDeg(e, h) + (q.t < .08 ? 26 : mix(26, -28, clamp((q.t - .08) / .1, 0, 1))) * q.dir * (this.deg > 45 ? -1 : 1);
       if (!q.done && q.t >= .13) this.pluck(); if (q.t > .36 && !this.queue) this.strum = null; this.reach = 1;
-    } else { this.reach = Math.max(0, this.reach - dt * 5); if (this.wave > 0) { const w = Math.sin(this.t * 9), near = this.sits; e = near ? [-54, 104] : [-58, 96]; h = near ? [-44 - 5 * w, 156] : [-62 - 3 * w, 139]; hd = 94 + 15 * w; sp = 11; } else if (p.arm) { const a = p.arm; e = [a[0], a[1]]; h = [a[2], a[3]]; hd = a[4] ?? this.armDeg(e, h); sp = p.sp; } }
+    } else { this.reach = Math.max(0, this.reach - dt * 5); if (this.wave > 0) { const w = Math.sin(this.t * 9), near = this.edge < 80; e = near ? [-54, 104] : [-58, 96]; h = near ? [-44 - 5 * w, 156] : [-62 - 3 * w, 139]; hd = 94 + 15 * w; sp = 11; } else if (p.arm) { const a = p.arm; e = [a[0], a[1]]; h = [a[2], a[3]]; hd = a[4] ?? this.armDeg(e, h); sp = p.sp; } }
     const m = k(sp); for (const i of [0, 1]) { this.e[i] += (e[i] - this.e[i]) * k(sp * .8); this.h[i] += (h[i] - this.h[i]) * m; } this.hd += (hd - this.hd) * k(sp * .7);
     // the head follows what he aims at
     const see = this.aim ? this.loc(this.aim[0] * this.face, this.aim[1]) : [90, 150], hx = see[0], hy = see[1] - 150, l = Math.max(60, Math.hypot(hx, hy)), row = clamp(R(2 - hy / l * 2.4), 0, 4), yaw = this.wave > 0 ? 0 : clamp(R(hx / l * 2), 0, 2); this.blink -= dt; if (this.blink < -.12) this.blink = 1.6 + (Math.sin(this.t * 7.7) + 1) * 1.6; this.head = (p.look && this.wave <= 0 ? (4 - p.look[1]) * 3 + p.look[0] : (4 - row) * 3 + yaw) + (this.blink < 0 || this.lid >= 1 ? 15 : 0);
@@ -121,7 +120,6 @@ export class RobotHamza {
   // c: a 2d context. ox, oy: where the feet stand, in device pixels. S: device pixels per art pixel (whole number)
   draw(c, ox, oy, S) {
     if (S !== this.S) this.sprites(S); const p = this.turn, cs = Math.cos(this.spinning), sq = (p ? Math.max(.16, Math.abs(Math.cos(p * Math.PI))) : 1) * (Math.abs(cs) < .12 ? .12 * (Math.sign(cs) || 1) : cs), up = p ? R(Math.sin(p * Math.PI) * 7) : 0, bob = this.bob(), E = this.E(), U = this.U, po = this.po, t = this.still ? po?.at ?? 1 : this.pt, n = v => Math.abs(v) < .3 ? 0 : v;
-    if (this.seat) { c.setTransform(S, 0, 0, S, ox, oy + this.air * S); c.save(); c.beginPath(); c.rect(-92, -200, 184, 200); c.clip(); this.sat(c, ease(this.seat), this); c.restore(); }
     c.setTransform(S * this.face, 0, 0, S, ox, oy - up * S); c.imageSmoothingEnabled = false; po?.under?.(c, t, this);
     c.save(); c.scale(sq, 1); const [px, py] = this.pivot; c.translate(px + R(U.x), -py - R(U.y)); c.rotate(-n(U.rot) * D); c.translate(-px, py); po?.behind?.(c, t, this);
     // legs: the feet stay where they are and the hips follow the body
@@ -135,10 +133,10 @@ export class RobotHamza {
     this.bar(c, 'rodd', [SHOULDER[0], SHOULDER[1] + bob], E); this.cut(c, 'capr', 0, 0, 34, 32, 116 - 92, 32 - 176 - bob);
     // guitar: the strings run along the aim and the elbow joint holds its end
     c.save(); c.translate(E[0], -E[1]); c.rotate(-this.deg * D); c.translate(-this.kick, 0); c.imageSmoothingEnabled = true; po?.strings?.(c, t, this); c.drawImage(this.B.guitar, -GU, -GV, 124, 50); c.imageSmoothingEnabled = false; this.strings(c); const F = this.focus, at = this.still ? 0 : Math.max(this.t % .7 > .5 ? 1 : 0, R(8 - this.found * 60));       // the corners close in on a part, then pulse
-     if (F === 'board') this.mark(c, 3 - at, -15 - at, 19 + 2 * at, 31 + 2 * at); c.restore();
+    if (F === 'board') this.mark(c, 3 - at, -15 - at, 19 + 2 * at, 31 + 2 * at); c.restore();
     this.motor(c, E); po?.held?.(c, t, this); if (!this.back) this.free(c, bob);
     if (F === 'chip') this.mark(c, -37 - at, -109 - bob - at, 53 + 2 * at, 18 + 2 * at); if (F === 'screen') this.mark(c, -34 - at, -142 - bob - at, 67 + 2 * at, 37 + 2 * at); if (F === 'motor') this.mark(c, R(E[0]) - 11 - at, -R(E[1]) - 11 - at, 22 + 2 * at, 22 + 2 * at); if (F === 'eye') { const [x, y] = this.eyeAt(); this.mark(c, R(x) - 12 - at, -R(y) - 12 - at, 24 + 2 * at, 24 + 2 * at); }
-    c.restore(); if (F === 'boots') this.mark(c, -39 - at, (this.sits ? -51 : -27) - at, 78 + 2 * at, (this.sits ? 32 : 26) + 2 * at); if (F === 'knee') this.mark(c, -36 - at, (this.sits ? -82 : -62) - at, 72 + 2 * at, (this.sits ? 30 : 32) + 2 * at);
+    c.restore(); if (F === 'boots') this.mark(c, -39 - at, -27 - at, 78 + 2 * at, 26 + 2 * at); if (F === 'knee') this.mark(c, -36 - at, -62 - at, 72 + 2 * at, 32 + 2 * at);
     po?.front?.(c, t, this); c.restore(); po?.over?.(c, t, this);
   }
   // four small corners around the part someone is pointing at

@@ -1,7 +1,7 @@
 import { titleCell } from './blocks.js';
 import { RobotHamza, load, RED as PAINT } from './robot.js';
 import { SIGNALS } from './signals.js';
-import { POSES, SHOW, SEAT, HAUL } from './poses.js';
+import { POSES, SHOW, HAUL } from './poses.js';
 const $ = id => document.getElementById(id), all = (q, e = document) => [...e.querySelectorAll(q)], root = document.documentElement;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => t * t * (3 - 2 * t);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, phone = matchMedia('(max-width: 760px), (max-width: 1000px) and (orientation: portrait)');       // the same rule as in style.css
@@ -55,11 +55,11 @@ let mini = false, S2 = 1, sink = 0, rise = 0;       // on a phone he shrinks int
 function fit() {
   const d = dpr = devicePixelRatio || 1, w = root.clientWidth, set = (k, v) => stage.style.setProperty(k, `${v}px`); Q = 1;
   if (phone.matches) root.style.removeProperty('--stage');
-  else {       // about 60% of the window's height. On an ordinary screen he may also be a half step in size, such as 2.5: then he is drawn twice as big (Q) and the browser halves it
-    const q = d < 2 ? 2 : 1, k = d * q; S = Math.max(1, Math.floor(k * 1.2), Math.min(Math.round(innerHeight * k * .64 / 180), Math.floor((w - clamp(w * .55, 440, 900)) * k / REACH)));
+  else {       // about 73% of the window's height. On an ordinary screen he may also be a half step in size, such as 2.5: then he is drawn twice as big (Q) and the browser halves it
+    const q = d < 2 ? 2 : 1, k = d * q; S = Math.max(1, Math.floor(k * 1.2), Math.min(Math.round(innerHeight * k * .736 / 180), Math.floor((w - clamp(w * .55, 440, 900)) * k / REACH)));
     if (q === 2 && S % 2) dpr = d * (Q = 2); else S /= q; root.style.setProperty('--stage', `${Math.ceil(Math.max((REACH + 5) * S / dpr, Math.min(420, w * .36)))}px`);
   }
-  const b = stage.getBoundingClientRect(); W = Math.round(b.width * dpr); H = Math.round(b.height * dpr); if (phone.matches) S = Math.max(2, Math.floor(Math.min(H / 200, W / 186))); FLOOR = phone.matches ? 8 : 0;
+  const b = stage.getBoundingClientRect(); W = Math.round(b.width * dpr); H = Math.round(b.height * dpr); if (phone.matches) S = Math.max(2, Math.floor(Math.min(H / 194, W / 186))); FLOOR = phone.matches ? 8 : 0;
   rc.width = W; rc.height = H; rc.style.cssText = `width:${W / dpr}px;height:${H / dpr}px${Q > 1 ? ';image-rendering:auto' : ''}`; front.width = Math.round(innerWidth * d); front.height = Math.round(innerHeight * d); front.style.cssText = `width:${front.width / d}px;height:${front.height / d}px`;
   const near = Math.abs(spot - middleX) < 3 && spot; home = Math.round(W / S - 67); middleX = phone.matches ? home - 27 : Math.min(home - 27, Math.round(W / S / 2)); if (hop.t >= 1) spot = near ? middleX : home;
   S2 = Math.ceil(BAR * dpr / 138); sink = Math.round(180 - BAR * dpr / S2);
@@ -105,7 +105,7 @@ function speak(r) {
   words = r ? r.dataset.says || '' : zone === 'top' ? LINES[nth] : MOTTO; if (page && r?.querySelector('.wave')) words = ''; picture(r?.querySelector('.pic') || null); if (!words) return;
   if (r || zone !== 'top') $('words').textContent = words; else introduce(0, true); if (!picOn) pop();
 }
-// Sitting on his amp at the top of the page, he says who he is, then what he's made of, then what to do about it. Once per visit: after that only the last line stays
+// At the top of the page he says who he is, then what he's made of, then what to do about it. Once per visit: after that only the last line stays
 const LINES = ['I’m RobotHamza. Hamza can’t be everywhere at once, so I’m here to cover.', 'Each part of me is a piece of one of his projects.', 'Click a piece to find out more.'], PAUSE = [3.4, 2.7], ORDER = ['eye', 'screen', 'chip', 'motor', 'board', 'guitar', 'knee', 'boots'];
 let nth = 0, told = 0, showing = '', knows = false;       // nth: the line he's on. told: seconds on that line. showing: the part he's pointing out. knows: someone has clicked a part
 function introduce(dt, again = false) {
@@ -137,8 +137,8 @@ const TALKS = { 'lightning-v': ['snake', 'alone', 'faster'], 'game-boy': ['crack
 let posed = null, posedAt = 0, again = false;
 function posture() {
   const now = performance.now(); if (active !== posed) { posed = active; posedAt = now; again = true; }
-  const sits = atTop && !mini && !ride && (chat || !active); bot.calm = !!page; bot.room = spot; bot.focus = MADE[hovering] ? hovering : chat ? part : showing; bot.rest = sits && (chat || (!hovering && !down && free <= 0 && (!mouse || now - movedAt > 2500))); bot.top = sits && free <= 0 && !down ? 20 : 118;       // while he talks, the guitar stays below his speech bubble
-  if (ride && !ride.there) return bot.pose(HAUL); if (chat || sits) return bot.pose((sits ? SEAT : SHOW)[chat ? part : '']); if (mini || !active) return bot.pose(null);
+  const idle = atTop && !mini && !ride && (chat || !active); bot.calm = !!page; bot.room = spot; bot.edge = mini ? 67 : W / S - spot; bot.focus = MADE[hovering] ? hovering : chat ? part : showing; bot.rest = idle && (chat || (!hovering && !down && free <= 0 && (!mouse || now - movedAt > 2500))); bot.low = spot < 138 ? -28 : 9; bot.top = idle && free <= 0 && !down ? phone.matches ? bot.low : 20 : 118;       // while he talks, the guitar stays below his speech bubble. Where there's no room for it to lie flat, he lets it hang
+  if (ride && !ride.there) return bot.pose(HAUL); if (chat || idle) return bot.pose((chat && SHOW[part]) || (idle ? POSES.idle : null)); if (mini || !active) return bot.pose(null);
   if (now - posedAt < 110) return;       // the mouse is only passing by
   bot.pose(poseOf(active), !page || !TALKS[page.id]?.includes(active.dataset.sig), again); again = false;
 }
@@ -225,13 +225,13 @@ bot.onhit = (x, y) => {
 // ---------- Every frame ----------
 let intro = still ? 9 : 0, clock = 0, last = performance.now(), flew = 0, auto = 0;
 function act(dt) {
-  // he drops onto his amp, waves and says who he is. One shot at the name, then he is all yours
+  // he drops in, waves and says who he is. One shot at the name, then he is all yours
   if (intro < 9) {
     clock += dt; if (scrollY > 60 || !atTop) intro = 9; else if (intro === 0) { spot = home; bot.wave = 9; intro = 1; }
     const drop = clamp(clock / .45, 0, 1), after = clamp((clock - .45) / .16, 0, 1); fall = intro === 1 ? drop < 1 ? (H / S + 20) * (1 - drop * drop) : Math.sin(after * Math.PI) * 5 : 0;
-    if (intro === 1 && drop === 1 && !bot.bits.length && after < .5) { bot.burst(-50, 62, 1); bot.burst(50, 62, 4); bot.riff(); }
+    if (intro === 1 && drop === 1 && !bot.bits.length && after < .5) { bot.burst(-34, 2, 1); bot.burst(34, 2, 4); bot.riff(); }
     if (intro === 1 && clock > 2.2) { bot.wave = 0; intro = 2; } else if (intro === 2 && clock > 2.45) { shoot(...middle(name)); intro = 3; } else if (intro === 3 && clock > 3.5) intro = 9; if (intro === 9) { fall = 0; if (bot.wave > 3) bot.wave = 0; }
-  } bot.air = Math.round(fall);
+  }
   if (phone.matches) { const small = stageBox.bottom < stageBox.height * (mini ? .62 : .5); if (small !== mini) { mini = small; rise = mini ? 1 : 0; bot.shots = []; bot.bits = []; stage.classList.toggle('mini', mini); bot.quick = mini ? 2.6 : 1; intro = 9; } } else mini = false; rise = Math.max(0, rise - dt / .22);
   hover(); const said = overlay(); if (said !== saidNow && !settle && !chat) { saidNow = said; if (said) { picture(null); $('words').textContent = said; pop(); } else speak(active); }
   const quiet = !chat && ((intro < 9 && clock < .7) || mini || !(picOn || words || saidNow) || (!picOn && (bot.deg > 34 || (bot.want > 27 && wide()))));       // never behind the guitar

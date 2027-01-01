@@ -83,7 +83,7 @@ main{container-type:inline-size}
 @container(max-width:539px){summary,.flat,.more{grid-template-columns:minmax(0,1fr)}.more{row-gap:.8em}summary,.flat{padding:.5em 0}}
 
 @media(max-width:760px),(max-width:1000px) and (orientation:portrait){
-  :root{--sh:min(45svh,max(346px,52vw));--f:17px}
+  :root{--sh:min(55svh,max(410px,62vw));--f:17px}
   .page{display:flex;flex-direction:column}#stage{order:-1;top:calc(92px - var(--sh));z-index:5;background:var(--wall)}
   main{padding:6px var(--pad) 0;max-width:none}html{scroll-padding-top:108px}
   summary,.flat,.more{grid-template-columns:minmax(0,1fr)}summary{padding:.6em 2em .6em 0}.flat{padding:.6em 0}summary::before{left:auto;right:0;top:.5em;font-size:1.2em}

@@ -48,24 +48,14 @@ const bottle = (c, x, y) => { inked(c, '#f6efec', x, y, 34, 11); box(c, W, x + 2
 const DRIFT = 11, raft = (t, done) => { if (done) return { u: 1, rock: sin(t * 2.2) * 2.4, tip: 0, sink: 0, back: 0 }; const u = t % DRIFT, back = seg(u, 8.1, 8.9), a = min(1, u / 5.6); return { u, rock: u < 5.9 ? sin(u * 2.6) * (2 + 9 * a * a) : 0, tip: ease(seg(u, 5.75, 6.5)), sink: ease(seg(u, 6.0, 7.0)), back }; };
 const SPIN = 12.5;
 
-// ---------- the front page: he sits on his amp with his feet off the floor ----------
-const disc = (c, f, x, y, r) => { c.fillStyle = f; for (let i = -r; i <= r; i++) { const w = R(Math.sqrt(r * r + r * .6 - i * i)); if (w > 0) c.fillRect(R(x) - w, -R(y) + i, w * 2 + 1, 1); } };
-const amp = (c, v, bot) => {       // v: how far it has come up through the floor, 0 to 1
-  const y = -R((1 - v) * 66), loud = bot.ring(), push = loud > .5 ? 2 : loud > .15 ? 1 : 0; for (const x of [-46, 35]) box(c, INK, x, y, 12, 4);
-  inked(c, RED, -52, y + 3, 104, 57); box(c, C, -52, y + 59, 104, 1); box(c, DARK, -52, y + 3, 104, 2); box(c, DARK, 50, y + 3, 2, 56); inked(c, '#3f171d', -47, y + 8, 94, 35); for (let i = 0; i < 24; i++) box(c, '#54262d', -47 + i * 4, y + 8, 1, 35); for (let i = 0; i < 9; i++) box(c, '#54262d', -47, y + 9 + i * 4, 94, 1);
-  disc(c, INK, 0, y + 25, 16); disc(c, '#5e2f36', 0, y + 25, 13 + (push > 1 ? 1 : 0)); disc(c, '#3f171d', 0, y + 25, 9 + push); disc(c, '#96807f', 0, y + 25, 4 + push); box(c, SOFT, -2, y + 27, 2, 2);
-  inked(c, '#f6efec', -47, y + 47, 94, 9); box(c, SOFT, -47, y + 47, 94, 2); for (const [i, x] of [-43, -35, 32, 40].entries()) { box(c, INK, x, y + 49, 5, 5); box(c, W, x + [1, 3, 2, 3][i], y + 52 - (i & 1), 1, 2); } inked(c, loud > .1 || (!bot.still && bot.t % 1.6 < .8) ? C : DARK, -2, y + 50, 4, 3);
-  for (const [a, b] of [[-52, 3], [46, 3], [-52, 54], [46, 54]]) { box(c, INK, a - 1, y + b - 1, 8, 8); box(c, SOFT, a, y + b, 6, 6); box(c, W, a + 1, y + b + 3, 2, 2); }
-};
 const LICK = [0, .3, .6, .75, 1.05, 1.35];       // when he strums, in seconds
 
 export const POSES = {
-  // sitting around. bot.rest: nobody is pointing at anything, so the guitar lies in his lap. After a few quiet seconds he plays a little to himself
-  sit: {
-    at: 0, keep: true, say: [0, -8], seat: amp,
+  // hanging around at the top of the front page. bot.rest: nobody is pointing at anything, so he lowers the guitar. After a few quiet seconds he plays a little to himself
+  idle: {
+    at: 0, keep: true, say: [0, 0],
     fn(p, t, bot) {
-      const T = bot.still ? 0 : bot.t, s = sin(T * 2.3); Object.assign(p, { legs: s > .5 ? 'sitl' : s < -.5 ? 'sitr' : 'sit', lean: sin(T * 1.15) * 1.5, hx: 0, tilt: 0 }); if (!bot.rest) return;
-      p.g = 9 + 2 * sin(T * .8); p.look = [1, 2]; const u = (bot.idle - 5) % 8; if (bot.still || bot.idle < 5 || u > 1.9) { this.n = -1; return; }
+      if (!bot.rest) return; const T = bot.still ? 0 : bot.t; p.g = bot.low + 2 * sin(T * .8); p.look = [1, 2]; const u = (bot.idle - 5) % 8; if (bot.still || bot.idle < 5 || u > 1.9) { this.n = -1; return; }
       const n = LICK.findLastIndex(a => u >= a); if (n !== this.n) { this.n = n; bot.riff(); } Object.assign(p, { look: [2, 1], tilt: sin(u * 10) * 5, arm: [-22, 84, ...on(bot, 29, n % 2 ? 11 : -11), bot.deg - 40], sp: 45 });
     },
   },
@@ -199,7 +189,5 @@ export const SHOW = {
   knee: { at: 1.4, fn(p, t) { Object.assign(p, { legs: ['stand', 'l1', 'l2', 'l1'][floor(t * 3.2) % 4], look: [0, 0], dx: 4, lean: -3, arm: HIPHAND, sp: 16 }); } },
   boots: { at: .1, fn(p, t) { Object.assign(p, { legs: sin(t * 13) > 0 ? 'l1' : 'stand', look: [1, 0], tilt: -5, arm: HIPHAND, sp: 16 }); } },
 };
-// The same, but without getting up from the amp. '' is just sitting
-export const SEAT = Object.fromEntries(['', ...Object.keys(SHOW)].map(k => [k, k ? { at: SHOW[k].at, keep: true, say: POSES.sit.say, seat: amp, fn(p, t, bot) { POSES.sit.fn(p, t, bot); SHOW[k].fn.call(this, p, t, bot); if (!p.legs.startsWith('sit')) p.legs = bot.still || t * 3 % 2 < 1 ? 'sitl' : 'sitr'; } } : POSES.sit]));
 // He hauls the page along by hand. bot.tug is how far through a pull he is, 0 to 1, and which way the page goes
 export const HAUL = { at: 0, keep: true, fn(p, t, bot) { const { u, down } = bot.tug, s = down ? u : 1 - u; Object.assign(p, { legs: 'wide', dy: -7 + s * 9, lean: (s - .5) * -9, look: [1, down ? 0 : 4], arm: [-54, mix(82, 138, s), -50, mix(54, 174, s), mix(-70, 95, s)], k: 45, sp: 60, pick: false }); } };
