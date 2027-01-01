@@ -12,16 +12,15 @@ export async function load(base) {
   const pic = n => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = base + n + '.png'; }), names = ['body', 'legs', 'head', 'fore', 'fist', 'open', 'capl', 'capr'], got = await Promise.all([...names, 'guitar'].map(pic)); return Object.fromEntries([...names, 'guitar'].map((n, i) => [n, got[i]]));
 }
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-const big = (src, k) => { const c = canvas(src.width * k, src.height * k), x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0, c.width, c.height); return c; };
+export const big = (src, k) => { const c = canvas(src.width * k, src.height * k), x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0, c.width, c.height); return c; };
 const PAL = { k: INK, w: '#f6efec', W: '#ffffff', g: '#dccdca', G: '#bdaaa7', m: '#96807f', n: '#3f171d', N: '#5e2f36', r: '#cf1820', d: '#a81019', R: '#f25a55', p: '#f3aaa6' };
-const pix = (rows, pal = PAL) => { const c = canvas(rows[0].length, rows.length), x = c.getContext('2d'); rows.forEach((r, j) => [...r].forEach((k, i) => { if (pal[k]) { x.fillStyle = pal[k]; x.fillRect(i, j, 1, 1); } })); return c; };
+export const pix = (rows, pal = PAL) => { const c = canvas(rows[0].length, rows.length), x = c.getContext('2d'); rows.forEach((r, j) => [...r].forEach((k, i) => { if (pal[k]) { x.fillStyle = pal[k]; x.fillRect(i, j, 1, 1); } })); return c; };
 const HUB = pix(['.....kkkkk.....', '...kkWWWWwkk...', '..kWWwwwwwggk..', '.kWwwkkkkkwggk.', '.kWwkRrrrrkggk.', 'kWwkRWWrrrrkggk', 'kWwkrWrrrrrkgGk', 'kWwkrrrrrrdkgGk', 'kwwkrrrrrrdkgGk', 'kwwkrrrrrddkGGk', '.kwgkrrdddkGGk.', '.kwggkkkkkgGGk.', '..kggggggGGGk..', '...kkGGGGGkk...', '.....kkkkk.....']);
 const rod = (w, n, a, b, c) => pix(Array(n).fill('k' + a + a + b.repeat(w - 5) + c + 'k')), RODD = rod(11, 80, 'N', 'n', 'k'), RODG = rod(8, 80, 'w', 'G', 'm');
 const BOLT = ['..x', '.x.', 'xxx', '.x.', 'x..'], GL = { L: ['x..', 'x..', 'x..', 'x..', 'xxx'], I: ['x', 'x', 'x', 'x', 'x'], G: ['xxx', 'x..', 'x.x', 'x.x', 'xxx'], H: ['x.x', 'x.x', 'xxx', 'x.x', 'x.x'], T: ['xxx', '.x.', '.x.', '.x.', '.x.'], N: ['x..x', 'xx.x', 'x.xx', 'x..x', 'x..x'], '-': ['..', '..', 'xx', '..', '..'], V: ['x...x', 'x...x', '.x.x.', '.x.x.', '..x..'] }, NAME = [...'LIGHTNING-V'].map(k => GL[k]);
 const PICK = pix(['kkk......', 'kppkk....', 'kWpppkk..', 'kWpppppkk', 'kppppppsk', 'kpppppskk', 'kpppskk..', 'kpskk....', 'kkk......'], { ...PAL, s: '#d98a86' });
-const NOTES = [['....x...', '....xx..', '....xxx.', '....x.xx', '....x..x', '....x...', '.xxxx...', 'xxxxx...', 'xxxxx...', '.xxx....'], ['..xxxxxx', '..xxxxxx', '..x....x', '..x....x', '..x....x', '..x....x', '.xx...xx', 'xxx..xxx', 'xxx..xxx', '.x....x.']].map(r => { const w = r[0].length + 2, h = r.length + 2, at = (x, y) => (r[y - 1] || '')[x - 1] === 'x', rows = []; for (let y = 0; y < h; y++) { let s = ''; for (let x = 0; x < w; x++) s += at(x, y) ? 'x' : at(x + 1, y) || at(x - 1, y) || at(x, y + 1) || at(x, y - 1) ? 'k' : '.'; rows.push(s); } return rows; });
 export const LIGHT = { a: '#ffffff', b: '#f3aaa6', c: '#f25a55' }, RED = { a: '#d81b24', b: '#f0777a', c: '#f3aaa6' };
-const notes = P => P.sheet ||= NOTES.map(r => pix(r, { x: P.a, k: INK })), calm = (x, t) => 5.5 * Math.sin(x * .33 - t * 4.2);
+const calm = (x, t) => 5.5 * Math.sin(x * .33 - t * 4.2);
 
 // Legs come in eight pictures. For each: which one, and how far the hips drop from standing
 const LEG = { stand: [0, 0], l1: [1, 0], l2: [2, 0], r1: [3, 0], r2: [4, 0], crouch: [5, -22], wide: [6, -8], lounge: [7, -62] }, HIP = 84;
@@ -31,7 +30,7 @@ const REST = { x: 0, y: 0, rot: 0, dx: 0, dy: 0, lean: 0, hx: 0, hy: 0, tilt: 0 
 export class RobotHamza {
   constructor(assets, still = false, paint = RED) {
     this.paint = paint; this.A = assets; this.sig = this.was = calm; this.sweep = 99; this.still = still; this.t = 0; this.num = '#f6efec'; this.face = 1; this.turn = 0; this.deg = 20; this.vdeg = 0; this.aim = null; this.want = 20; this.kick = 0; this.vkick = 0; this.notes = []; this.shots = []; this.bits = []; this.n = 0; this.strum = null; this.queue = 0; this.late = 0; this.wave = 0; this.reach = 0;
-    this.po = null; this.pt = 0; this.chest = true; this.hot = 0; this.U = { ...REST }; this.legs = 'stand'; this.focus = ''; this.spinning = 0; this.hold = null; this.calm = false; this.room = 145; this.tug = { u: 0, down: true }; this.lid = 0; this.back = false; this.palm = false; this.pick = true; this.pivot = [0, 0]; this.rest = false; this.idle = 0; this.edge = 67; this.top = 118; this.low = 9; this.found = 9; this.lost = '';
+    this.po = null; this.pt = 0; this.chest = true; this.hot = 0; this.U = { ...REST }; this.legs = 'stand'; this.focus = ''; this.spinning = 0; this.hold = null; this.calm = false; this.room = 145; this.tug = { u: 0, down: true }; this.lid = 0; this.back = false; this.palm = false; this.pick = true; this.pivot = [0, 0]; this.rest = false; this.idle = 0; this.edge = 67; this.top = 118; this.low = 9; this.ammo = null; this.fired = 0; this.found = 9; this.lost = '';
     this.e = [-47, 84]; this.h = [-4, 82]; this.hd = 5; this.head = 7; this.blink = 2; this.buzz = 0; this.led = 0; this.squash = 0; this.S = 0; this.onhit = null; this.scr = canvas(SW, SH); this.spinA = 0; this.spinV = .6;
   }
   // point at a spot in stage space: art pixels from the feet, y up
@@ -66,7 +65,7 @@ export class RobotHamza {
     const s = this.strum, r = RIFF[this.n % RIFF.length]; s.done = true; this.notes.push({ ...r, t: 0 }); if (this.notes.length > 4) this.notes.shift(); this.buzz = 1; this.led = 1; this.spinV = 26; this.vkick += 230; this.vdeg += 95; this.squash = .09;
     const a = this.tip(), g = (this.deg + this.U.lean + this.U.rot) * D, x = s.to ? s.to[0] - a[0] : 0, y = s.to ? s.to[1] - a[1] : 0, L = Math.hypot(x, y); let dx = Math.cos(g) * this.face, dy = Math.sin(g), far = s.to ? Math.max(24, x * dx + y * dy) : 90;
     if (L > 24 && x * dx + y * dy > L * .9) { dx = x / L; dy = y / L; far = L; }       // pointing nearly there: the shot goes exactly there
-    this.shots.push({ t: -.05, a, dx, dy, len: far, v: Math.max(560 * (this.quick || 1), far * 2.4), k: r.k, amp: r.a * .55, p: r.p, n: this.n }); this.n++;
+    this.shots.push({ t: -.05, a, dx, dy, len: far, v: Math.max(560 * (this.quick || 1), far * 2.4), n: this.fired++ }); this.n++;
   }
   step(dt) {
     this.t += dt; this.spinV += ((this.still ? 0 : .6) - this.spinV) * Math.min(1, dt * 1.6); this.spinA += this.spinV * dt; const k = v => 1 - Math.exp(-v * dt);
@@ -93,7 +92,7 @@ export class RobotHamza {
     // the head follows what he aims at
     const see = this.aim ? this.loc(this.aim[0] * this.face, this.aim[1]) : [90, 150], hx = see[0], hy = see[1] - 150, l = Math.max(60, Math.hypot(hx, hy)), row = clamp(R(2 - hy / l * 2.4), 0, 4), yaw = this.wave > 0 ? 0 : clamp(R(hx / l * 2), 0, 2); this.blink -= dt; if (this.blink < -.12) this.blink = 1.6 + (Math.sin(this.t * 7.7) + 1) * 1.6; this.head = (p.look && this.wave <= 0 ? (4 - p.look[1]) * 3 + p.look[0] : (4 - row) * 3 + yaw) + (this.blink < 0 || this.lid >= 1 ? 15 : 0);
     // shots and sparks
-    for (const o of this.shots) { o.t += dt; const d = o.t * o.v; if (!o.hit && d >= o.len) { o.hit = true; const x = o.a[0] + o.dx * o.len, y = o.a[1] + o.dy * o.len; this.burst(x, y, o.n); this.onhit && this.onhit(x, y); } } this.shots = this.shots.filter(o => o.t * o.v < o.len + 50);
+    for (const o of this.shots) { o.t += dt; const d = o.t * o.v; if (d >= o.len) { o.hit = true; this.onhit?.(o.a[0] + o.dx * o.len, o.a[1] + o.dy * o.len, o); } } this.shots = this.shots.filter(o => !o.hit);
     for (const b of this.bits) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy -= 260 * dt; b.vx *= .985; } this.bits = this.bits.filter(b => b.t < b.life);
   }
   armDeg(e, h) { return Math.atan2(h[1] - e[1], h[0] - e[0]) / D; }
@@ -168,10 +167,7 @@ export class RobotHamza {
   flying(c, ox, oy, S, P = this.paint) {
     c.setTransform(S, 0, 0, S, ox, oy); c.imageSmoothingEnabled = false;
     for (const o of this.shots) {
-      const d = o.t * o.v; if (d < 0) continue; const nx = -o.dy, ny = o.dx, head = Math.min(d, o.len), dots = [];
-      for (let i = 0; i < 58; i += .5) { const u = d - 5 - i; if (u < 0 || u > o.len) continue; const w = Math.sin(Math.min(1, i / 14) * 1.57) * (1 - i / 58) * o.amp * 1.5 * Math.sin(u * o.k * .62); dots.push([R(o.a[0] + o.dx * u + nx * w), R(-(o.a[1] + o.dy * u + ny * w)), i < 40 ? 2 : 1, i < 24 ? P.a : i < 42 ? P.b : P.c]); }
-      c.fillStyle = INK; for (const [x, y, z] of dots) c.fillRect(x - 1, y - 1, z + 2, z + 2); for (const [x, y, z, f] of dots) { c.fillStyle = f; c.fillRect(x, y, z, z); }
-      if (!o.hit) { const i = notes(P)[o.n % 2]; c.drawImage(i, R(o.a[0] + o.dx * head - i.width / 2), R(-(o.a[1] + o.dy * head) - i.height / 2)); }
+      const d = o.t * o.v; if (d < 0) continue; this.ammo?.(c, o, Math.min(d, o.len), S);
       if (o.t < .07) { const r = o.t < .035 ? 5 : 9; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, x = o.a[0] + Math.cos(a) * r, y = -o.a[1] - Math.sin(a) * r; c.fillStyle = INK; c.fillRect(R(x) - 2, R(y) - 2, 5, 5); c.fillStyle = i % 2 ? P.b : P.a; c.fillRect(R(x) - 1, R(y) - 1, 3, 3); } }
     }
     for (const b of this.bits) { if (b.ring) { const r = 4 + b.t / b.life * 20, z = b.t < b.life * .6 ? 2 : 1; for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; c.fillStyle = i % 2 ? P.a : P.b; c.fillRect(R(b.x + Math.cos(a) * r), R(-b.y + Math.sin(a) * r), z, z); } } else { const z = b.t > b.life * .7 ? 1 : b.z; c.fillStyle = INK; c.fillRect(R(b.x) - 1, R(-b.y) - 1, z + 2, z + 2); c.fillStyle = [P.a, '#ffffff', P.b][b.c]; c.fillRect(R(b.x), R(-b.y), z, z); } }

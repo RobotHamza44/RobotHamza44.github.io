@@ -2,13 +2,14 @@ import { titleCell } from './blocks.js';
 import { RobotHamza, load, RED as PAINT } from './robot.js';
 import { SIGNALS } from './signals.js';
 import { POSES, SHOW, HAUL } from './poses.js';
+import { fly, land, drop, Litter } from './components.js';
 const $ = id => document.getElementById(id), all = (q, e = document) => [...e.querySelectorAll(q)], root = document.documentElement;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => t * t * (3 - 2 * t);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, phone = matchMedia('(max-width: 760px), (max-width: 1000px) and (orientation: portrait)');       // the same rule as in style.css
 
 // ---------- Hamza's name and the project titles ----------
 // These can't be broken. The first shot turns one into blocks for the rest of the visit. Every shot after that plays a little animation: a hop, a flip, or a shake like a plucked string
-const name = $('name'), changed = new Set(), FX = { turn: 240, hop: 430, flip: 440, pluck: 1000 };       // changed: the titles that are blocks by now. A project's name in the list and on its page are one title
+const name = $('name'), changed = new Set(), FX = { turn: 240, hop: 430, flip: 440, pluck: 1000, tap: 180 };       // changed: the titles that are blocks by now. A project's name in the list and on its page are one title
 const wave = (q, h) => q <= 0 || q >= 1 ? 0 : Math.round(Math.sin(q * Math.PI) * h) / 20;       // up and down again, in steps of one block pixel
 let longest = 18;       // letters on one line in the list, 18 at most. Titles up to that long get blocks of one size
 function blockTitle(h) {
@@ -23,15 +24,22 @@ function blockTitle(h) {
       const most = this.lines(), n = at.at(-1)[0] + 1, left = link ? 0 : parseFloat(getComputedStyle(h).fontSize) * .05; lineH = b.height / n; u = Math.floor(Math.min((link || h.parentElement).clientWidth * d / (link ? Math.max(longest, most) : most), lineH * d * 1.02));
       cv.width = (most + 2) * u; cv.height = Math.ceil((n - 1) * lineH * d) + 3 * u; const top = b.top + scrollY; cv.style.cssText = `width:${cv.width / d}px;height:${cv.height / d}px;left:${(Math.round((b.left + left) * d) - u) / d - b.left}px;top:${Math.round((top + lineH / 2) * d - 1.5 * u) / d - top}px`; drawn = '';
     },
+    // the top edge of each of its lines, for things to bounce on
+    shelves() {
+      const z = Q / dpr, out = []; if (u && changed.has(id)) { const c = cv.getBoundingClientRect(); for (let r = 0; r <= at.at(-1)[0]; r++) out.push({ title: this, key: id + r, l: c.left + u * z, r: c.left + (Math.max(...at.map(([q, n], i) => q === r && TEXT[i] !== ' ' ? n : 0)) + 2) * u * z, y: c.top + u * z + r * lineH }); return out; }
+      const fs = parseFloat(getComputedStyle(h).fontSize); this.lines(); letters.forEach((l, i) => { if (TEXT[i] === ' ') return; const b = l.getBoundingClientRect(), o = out[at[i][0]] ||= { title: this, key: id + at[i][0], l: b.left, r: b.right, y: b.top + fs * .19 }; o.r = Math.max(o.r, b.right); }); return out.filter(Boolean);
+    },
+    // something bounces on it: the block under it dips
+    tap(x) { if (!u || !changed.has(id)) return; const now = performance.now(), c = Math.round((x - h.getBoundingClientRect().left) * dpr / Q / u - .5); fx = [...fx.slice(-6), { k: 'tap', r: 0, c, n: 9, t: now, step: 0, end: now + FX.tap }]; },
     hit(x, y, step = 40) {
       const isNew = !changed.has(id), b = h.getBoundingClientRect(), now = performance.now(); if (isNew) { changed.add(id); this.fit(); reach(); } const r = clamp(Math.floor((y - b.top) / lineH), 0, at.at(-1)[0]), n = at.filter(a => a[0] === r).length, c = clamp(isNew ? (x - b.left) / b.width * (n - 1) : (x - b.left) * dpr / Q / u - .5, 0, n - 1);
-      const k = isNew ? 'turn' : still ? 'flip' : Object.keys(FX)[1 + shots++ % 3], f = { k, r, c, n, t: now, step: k === 'turn' ? step : k === 'pluck' ? 0 : 24 }; f.end = now + FX[k] + (k === 'pluck' ? 0 : f.step * (Math.max(c, n - c) + 3)); if (still) { f.step = 0; f.end = now + (isNew ? 0 : 200); } fx = [...fx.slice(-4), f];
+      const k = isNew ? 'turn' : still ? 'flip' : ['hop', 'flip', 'pluck'][shots++ % 3], f = { k, r, c, n, t: now, step: k === 'turn' ? step : k === 'pluck' ? 0 : 24 }; f.end = now + FX[k] + (k === 'pluck' ? 0 : f.step * (Math.max(c, n - c) + 3)); if (still) { f.step = 0; f.end = now + (isNew ? 0 : 200); } fx = [...fx.slice(-4), f];
     },
     draw(now) {
       if (!u || here.hidden || !changed.has(id)) return; fx = fx.filter(f => now < f.end); const lit = !!row?.classList.contains('on'), key = fx.length ? '' : 'still' + lit; if (key && key === drawn) return; drawn = key; g.clearRect(0, 0, cv.width, cv.height);
       const now1 = at.map(([r, c]) => {       // where each block is this moment: how far up, how much of it faces us, and whether we see its back
         const o = { on: true, up: 0, side: 1, back: false, busy: false }; for (const f of fx) {
-          const a = now - f.t - (Math.abs(c - f.c) + 2 * Math.abs(r - f.r)) * f.step; if (a < 0) { if (f.k === 'turn') o.on = false; continue; } if (a >= FX[f.k]) continue; o.busy = true;
+          const a = now - f.t - (Math.abs(c - f.c) + 2 * Math.abs(r - f.r)) * f.step; if (a < 0) { if (f.k === 'turn') o.on = false; continue; } if (a >= FX[f.k]) continue; if (f.k === 'tap') { if (Math.abs(c - f.c) < 1) o.up -= wave(a / 180, 4); continue; } o.busy = true;
           if (still) o.back = true; else if (f.k === 'turn') o.up += wave(a / 240, 9); else if (f.k === 'hop') o.up += wave(a / 270, 13) + wave((a - 270) / 160, 3); else if (f.k === 'flip') { const s = Math.cos(ease(a / 440) * 2 * Math.PI); o.side *= Math.abs(s); if (s < 0) o.back = !o.back; }
           else if (r === f.r) o.up += Math.round(9 * (c < f.c ? (c + 1) / (f.c + 1) : (f.n - c) / (f.n - f.c)) * Math.cos(a / 150 * 2 * Math.PI) * Math.exp(-a / 280)) / 20;
         } return o;
@@ -179,8 +187,9 @@ for (const a of all('.cover')) a.addEventListener('click', e => { if (e.ctrlKey 
 let homeY = 0, going = ''; const TITLE = document.title;
 function route() {
   ride = null; const id = location.hash.slice(1), to = all('.project').find(p => p.id === id) || null; if (to !== page) {
-    if (!page) homeY = scrollY; page = to; for (const v of all('main')) v.hidden = v !== (page || $('home')); rows = all('[data-sig]', page || $('home')); active?.classList.remove('on'); active = null; pin = null; mouse = page ? null : mouse; next = null; settle = 0; zone = ''; picture(null); words = ''; $('words').textContent = ''; bot.show(null); bot.shots = []; bot.queue = 0; bot.strum = null; free = 0; if (page || homeY) intro = 9;
+    const from = scrollY, air = still ? [] : bot.shots.map(o => { const d = Math.max(0, o.t) * o.v; return [o, ...onWall(o.a[0] + o.dx * d, o.a[1] + o.dy * d)]; }); if (!page) homeY = scrollY; page = to; for (const v of all('main')) v.hidden = v !== (page || $('home')); rows = all('[data-sig]', page || $('home')); active?.classList.remove('on'); active = null; pin = null; mouse = page ? null : mouse; next = null; settle = 0; zone = ''; picture(null); words = ''; $('words').textContent = ''; bot.show(null); bot.shots = []; bot.queue = 0; bot.strum = null; shelfAt = -1e9; free = 0; if (page || homeY) intro = 9;
     mendAll(); if (chat) hush(); document.title = page ? `${page.querySelector('.sr').textContent}, ${TITLE}` : TITLE; fit(); scrollTo({ top: page ? 0 : homeY, behavior: 'instant' }); if (!page && id !== 'projects') $(id)?.scrollIntoView({ behavior: 'instant' });       // back to the same place in the list
+    world.litter.carry(scrollY - from); for (const [o, x, y] of air) drop(o, x, y + scrollY, o.dx * o.v * world.z * .4, -o.dy * o.v * world.z * .4, world);       // a part that was on its way bounces down the new page instead
   }
   if (going && !page) drive(going); going = '';
 }
@@ -217,8 +226,25 @@ function openBig(title, el) { $('bigName').textContent = title; $('bigBody').rep
 $('bigClose').addEventListener('click', () => $('big').close()); $('big').addEventListener('close', () => $('bigBody').replaceChildren()); $('big').addEventListener('click', e => { if (e.target === $('big')) $('big').close(); });
 const PLAY = { snake: 'Snake, running on my processor', digits: 'Draw a digit and my processor reads it' }; for (const b of all('[data-play]')) b.addEventListener('click', () => { const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.src = `demos/${b.dataset.play}.html`; f.title = PLAY[b.dataset.play]; f.addEventListener('load', () => f.focus()); openBig(f.title, f); });
 addEventListener('message', e => { if (e.data === 'close' && e.source === $('bigBody').querySelector('iframe')?.contentWindow) $('big').close(); });       // Escape pressed inside a game
-bot.onhit = (x, y) => {
-  const px = (V.x + x * V.S) / dpr + stageBox.left, py = stageBox.top + (V.y - y * V.S) / dpr, el = document.elementFromPoint(clamp(px, 1, innerWidth - 2), clamp(py, 1, innerHeight - 2)); if (!el) return;
+const SHELF = 'h2, .lede, .links > *, .goes > span, .row:not(.goes) b, .row:not(.goes) span, .more p, .project p, .project li, .project figcaption, .project dd, .project dt, .photo img, td, th'; let shelf = [], shelfAt = -1e9;
+// The page as the circuit parts see it, in CSS pixels from its top left corner. z: CSS pixels per art pixel. floor: the bottom edge of the window
+const world = {
+  litter: new Litter(), z: 1, floor: 0, wide: 0, tap(s, x) { s.title?.tap(x); },
+  // the top edge of every line of text in sight, for things to bounce on. His speech bubble counts too, and hides what's behind it
+  shelves() {
+    const now = performance.now(); if (now - shelfAt < 900) return shelf; shelfAt = now; shelf = []; const range = document.createRange(), here = page || $('home'), box = say.hidden ? null : say.getBoundingClientRect();
+    const add = s => { const m = (s.l + s.r) / 2; if (s.y > -40 && s.y < innerHeight + 200 && !(box && s.y > box.top && s.y < box.bottom && m > box.left && m < box.right)) shelf.push({ key: Math.round(s.l) + '.' + Math.round(s.y + scrollY), ...s, y: s.y + scrollY }); }; if (box) add({ l: box.left, r: box.right, y: box.top });
+    for (const [h, t] of titles) if (here.contains(h)) t.shelves().forEach(add);
+    for (const e of all(SHELF, here)) {
+      if (e.tagName === 'IMG') { const b = e.getBoundingClientRect(); add({ l: b.left, r: b.right, y: b.top }); continue; }
+      range.selectNodeContents(e); const up = parseFloat(getComputedStyle(e).fontSize) * .2; let was = null; for (const b of range.getClientRects()) { if (b.width < 3) continue; if (was && Math.abs(was.y - b.top - up) < 4) { was.l = Math.min(was.l, b.left); was.r = Math.max(was.r, b.right); } else { if (was) add(was); was = { l: b.left, r: b.right, y: b.top + up }; } } if (was) add(was);
+    }
+    return shelf.sort((a, b) => a.y - b.y);
+  },
+};
+const onWall = (x, y) => [(V.x + x * V.S) / dpr + stageBox.left, stageBox.top + (V.y - y * V.S) / dpr];       // from his space to the window
+bot.ammo = fly; bot.onhit = (x, y, o) => {
+  const [px, py] = onWall(x, y); if (!still) land(o, px, py + scrollY, world); const el = document.elementFromPoint(clamp(px, 1, innerWidth - 2), clamp(py, 1, innerHeight - 2)); if (!el) return;
   const g = target(el, px, py); if (titles.has(g)) return titles.get(g).hit(px, py); if (g && !still) return smash(g, px, py); const m = el.closest('.links a, .links button, .next a, .row, #say, h2, main p'); if (m) { m.classList.remove('hit'); void m.offsetWidth; m.classList.add('hit'); setTimeout(() => m.classList.remove('hit'), 340); }
 };
 
@@ -231,7 +257,7 @@ function act(dt) {
     const drop = clamp(clock / .45, 0, 1), after = clamp((clock - .45) / .16, 0, 1); fall = intro === 1 ? drop < 1 ? (H / S + 20) * (1 - drop * drop) : Math.sin(after * Math.PI) * 5 : 0;
     if (intro === 1 && drop === 1 && !bot.bits.length && after < .5) { bot.burst(-34, 2, 1); bot.burst(34, 2, 4); bot.riff(); }
     if (intro === 1 && clock > 2.2) { bot.wave = 0; intro = 2; } else if (intro === 2 && clock > 2.45) { shoot(...middle(name)); intro = 3; } else if (intro === 3 && clock > 3.5) intro = 9; if (intro === 9) { fall = 0; if (bot.wave > 3) bot.wave = 0; }
-  }
+  } else if (fall) fall = Math.max(0, fall - dt * 900);       // someone clicked before he had landed
   if (phone.matches) { const small = stageBox.bottom < stageBox.height * (mini ? .62 : .5); if (small !== mini) { mini = small; rise = mini ? 1 : 0; bot.shots = []; bot.bits = []; stage.classList.toggle('mini', mini); bot.quick = mini ? 2.6 : 1; intro = 9; } } else mini = false; rise = Math.max(0, rise - dt / .22);
   hover(); const said = overlay(); if (said !== saidNow && !settle && !chat) { saidNow = said; if (said) { picture(null); $('words').textContent = said; pop(); } else speak(active); }
   const quiet = !chat && ((intro < 9 && clock < .7) || mini || !(picOn || words || saidNow) || (!picOn && (bot.deg > 34 || (bot.want > 27 && wide()))));       // never behind the guitar
@@ -247,9 +273,9 @@ function act(dt) {
   const goal = bye && !mini ? middleX : home; if (hop.t >= 1 && Math.abs(goal - spot) > 2 && !bot.strum && !bot.shots.length) hop = { t: 0, a: spot, b: goal, y: 0 }; if (hop.t < 1) { hop.t = Math.min(1, hop.t + dt / (still ? .001 : .34)); spot = Math.round(hop.a + (hop.b - hop.a) * ease(hop.t)); hop.y = Math.sin(hop.t * Math.PI) * 12; } else hop.y = 0;
 }
 function frame(now) {
-  requestAnimationFrame(frame); let dt = clamp((now - last) / 1000, 0, .05); last = now; stageBox = stage.getBoundingClientRect(); driving(dt); choose(); if (settle && now > settle) { settle = 0; if (!chat && !overlay()) speak(next); } act(dt); fall2(dt); place(); for (const t of titles.values()) t.draw(now); for (; dt > 1e-4; dt -= 1 / 120) bot.step(Math.min(dt, 1 / 120));
+  requestAnimationFrame(frame); let dt = clamp((now - last) / 1000, 0, .05); last = now; stageBox = stage.getBoundingClientRect(); driving(dt); choose(); if (settle && now > settle) { settle = 0; if (!chat && !overlay()) speak(next); } act(dt); fall2(dt); place(); world.z = V.S / dpr; world.floor = scrollY + innerHeight; world.wide = innerWidth; world.litter.step(dt, world); for (const t of titles.values()) t.draw(now); for (; dt > 1e-4; dt -= 1 / 120) bot.step(Math.min(dt, 1 / 120));
   const { x, y } = V, S = V.S; r2.setTransform(1, 0, 0, 1, 0, 0); r2.clearRect(0, 0, W, H); bot.draw(r2, x, y, S); r2.setTransform(1, 0, 0, 1, 0, 0);
-  const fly = bot.shots.length + bot.bits.length; if (fly || flew) { f2.setTransform(1, 0, 0, 1, 0, 0); f2.clearRect(0, 0, front.width, front.height); bot.flying(f2, (Math.round(stageBox.left * dpr) + x) / Q, (Math.round(stageBox.top * dpr) + y) / Q, S / Q); } flew = fly;
+  const busy = bot.shots.length + bot.bits.length + world.litter.all.length; if (busy || flew) { f2.setTransform(1, 0, 0, 1, 0, 0); f2.clearRect(0, 0, front.width, front.height); world.litter.draw(f2, dpr / Q, scrollY, world.z); bot.flying(f2, (Math.round(stageBox.left * dpr) + x) / Q, (Math.round(stageBox.top * dpr) + y) / Q, S / Q); } flew = busy;
 }
 
 // ---------- Pieces that break ----------
@@ -308,7 +334,7 @@ const onBody = e => { const [x, y] = toStage(e.clientX, e.clientY); return Math.
 function tell(text) { const p = $('line'); typed = still ? 1e9 : 0; line = text; p.setAttribute('aria-label', text); type(0); if (!still) bot.show(SIGNALS.voice); }
 function type(dt) { if (!line) return; typed += dt * 48; const n = Math.floor(typed); spell($('line'), line, n); if (n >= line.length) { line = ''; bot.show(active && SIGNALS[active.dataset.sig]); } }
 let opener = null;       // what had the keyboard's attention before he started talking
-function openChat() { if (!chat) opener = document.activeElement; intro = 9; fall = 0; clock = 9; noteTill = 0; saidNow = ''; picture(null); chat = true; say.classList.add('chat'); $('chat').hidden = false; $('words').hidden = true; $('more').textContent = ''; say.hidden = false; pop(); }
+function openChat() { if (!chat) opener = document.activeElement; intro = 9; fall = 0; clock = 9; noteTill = 0; saidNow = ''; picture(null); chat = true; say.classList.add('chat'); $('chat').hidden = false; $('words').hidden = true; $('more').textContent = ''; say.hidden = false; pop(); setTimeout(() => { shelfAt = -1e9; }, 200); }
 function meet() { part = ''; openChat(); $('yn').hidden = true; $('bye').hidden = false; $('asks').hidden = false; for (const b of all('#asks button')) b.hidden = b.id === 'mendIt' && !broken.size; bot.hello(); tell(nth < 2 ? HELLO : AGAIN); nth = 2; told = 9; }
 // someone clicked a part of him
 function offer(k) { const [id, , oh, ask] = MADE[k], here = page?.id === id; part = k; knows = true; openChat(); bot.wave = 0; $('asks').hidden = true; $('yn').hidden = false; $('yes').hidden = here; $('bye').hidden = true; $('no').textContent = here ? 'Close' : 'No thanks'; tell(`${oh} ${here ? 'You’re looking at that project right now.' : ask}`); }
